@@ -41,7 +41,15 @@ const initialState: SceneState = {
 function reducer(state: SceneState, action: SceneAction): SceneState {
   switch (action.type) {
     case "SET_MODE":
-      return { ...state, mode: action.mode };
+      return {
+        ...state,
+        mode: action.mode,
+        // Keep existing cutout; seed a poster template only when needed.
+        posterTemplateId:
+          action.mode === "poster" && !state.posterTemplateId
+            ? "sports-fire"
+            : state.posterTemplateId,
+      };
     case "SET_POPOUT":
       return { ...state, popOutPreset: action.preset };
     case "SET_POSTER":

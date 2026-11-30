@@ -18,6 +18,8 @@ import {
   PosterPanel,
 } from "@/components/studio/mode-panels";
 import { composeScene, triggerDownload } from "@/lib/editor/compose";
+import { composePopOut } from "@/lib/editor/popout-compose";
+import { composePoster } from "@/lib/editor/poster-compose";
 import type { StudioMode } from "@/lib/editor/types";
 import { POSTER_TEMPLATES } from "@/constants/templates";
 
@@ -84,46 +86,36 @@ function StudioWorkspace({
 
   const exportImage = async () => {
     if (!canvasRef.current || !state.selectedImage || !state.isImageSetupDone) return;
-    const poster = POSTER_TEMPLATES.find((t) => t.id === state.posterTemplateId);
 
-    const dataUrl = await composeScene({
-      canvas: canvasRef.current,
-      backgroundSrc: state.selectedImage,
-      foregroundSrc: state.removedBgImageUrl,
-      textSets: state.mode === "text-behind" ? state.textSets : [],
-      drawMidground: (ctx, width, height) => {
-        if (state.mode === "poster" && poster) {
-          ctx.fillStyle = poster.background;
-          ctx.globalAlpha = 0.55;
-          ctx.fillRect(0, 0, width, height);
-          ctx.globalAlpha = 1;
-        }
-        if (state.mode === "pop-out") {
-          const w = state.popOutPreset === "phone" ? width * 0.42 : width * 0.58;
-          const h = state.popOutPreset === "phone" ? height * 0.58 : height * 0.48;
-          const x = (width - w) / 2;
-          const y = height * 0.28;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(
-            x - 8,
-            y - 8,
-            w + 16,
-            h + (state.popOutPreset === "polaroid" ? 48 : 16)
-          );
-        }
-      },
-      drawOverlay: (ctx, width, height) => {
-        if (state.mode === "poster" && poster) {
-          ctx.fillStyle = poster.accent;
-          ctx.font = `800 ${Math.round(width * 0.08)}px Syne, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.fillText(poster.headline, width / 2, height * 0.88);
-          ctx.fillStyle = "rgba(255,255,255,0.85)";
-          ctx.font = `600 ${Math.round(width * 0.025)}px Figtree, sans-serif`;
-          ctx.fillText(poster.subhead, width / 2, height * 0.93);
-        }
-      },
-    });
+    let dataUrl: string;
+
+    if (state.mode === "pop-out") {
+      if (!state.removedBgImageUrl) return;
+      dataUrl = await composePopOut({
+        canvas: canvasRef.current,
+        originalSrc: state.selectedImage,
+        cutoutSrc: state.removedBgImageUrl,
+        preset: state.popOutPreset,
+      });
+    } else if (state.mode === "poster") {
+      const poster =
+        POSTER_TEMPLATES.find((t) => t.id === state.posterTemplateId) ||
+        POSTER_TEMPLATES[0];
+      dataUrl = await composePoster({
+        canvas: canvasRef.current,
+        originalSrc: state.selectedImage,
+        cutoutSrc: state.removedBgImageUrl,
+        template: poster,
+      });
+    } else {
+      // Text Behind — preserve original compose order and behaviour.
+      dataUrl = await composeScene({
+        canvas: canvasRef.current,
+        backgroundSrc: state.selectedImage,
+        foregroundSrc: state.removedBgImageUrl,
+        textSets: state.textSets,
+      });
+    }
 
     triggerDownload(dataUrl, `fayframe-${state.mode}.png`);
   };

@@ -1,4 +1,5 @@
-import type { PopOutPreset, PosterCategory } from "@/lib/editor/types";
+import type { PosterCategory } from "@/lib/editor/types";
+import { POP_OUT_TEMPLATES } from "@/lib/editor/popout-templates";
 
 export interface PosterTemplate {
   id: string;
@@ -11,32 +12,18 @@ export interface PosterTemplate {
   exportLabel: string;
 }
 
-export const POP_OUT_PRESETS: {
-  id: PopOutPreset;
-  name: string;
-  description: string;
-}[] = [
-  {
-    id: "polaroid",
-    name: "Polaroid Pop",
-    description: "Classic instant-frame break with soft shadow",
-  },
-  {
-    id: "phone",
-    name: "Phone Escape",
-    description: "Subject climbing out of a device bezel",
-  },
-  {
-    id: "paper",
-    name: "Paper Break",
-    description: "Torn-paper portal with layered edges",
-  },
-  {
-    id: "magazine",
-    name: "Magazine Pop",
-    description: "Editorial cover crop with bold type band",
-  },
-];
+/** UI list derived from reusable pop-out template configs. */
+export const POP_OUT_PRESETS = (
+  Object.values(POP_OUT_TEMPLATES) as Array<{
+    id: (typeof POP_OUT_TEMPLATES)[keyof typeof POP_OUT_TEMPLATES]["id"];
+    name: string;
+    description: string;
+  }>
+).map((t) => ({
+  id: t.id,
+  name: t.name,
+  description: t.description,
+}));
 
 export const POSTER_TEMPLATES: PosterTemplate[] = [
   {

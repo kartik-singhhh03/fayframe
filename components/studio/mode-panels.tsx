@@ -6,7 +6,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { PlusIcon } from "@radix-ui/react-icons";
 import TextCustomizer from "@/components/editor/text-customizer";
 import { useScene } from "@/lib/editor/scene-context";
-import { POP_OUT_PRESETS, POSTER_TEMPLATES } from "@/constants/templates";
+import { POP_OUT_TEMPLATES } from "@/lib/editor/popout-templates";
+import { POSTER_TEMPLATES } from "@/constants/templates";
 
 export function TextBehindPanel({ userId }: { userId: string }) {
   const { state, addTextSet, updateTextSet, removeTextSet, duplicateTextSet } =
@@ -14,10 +15,22 @@ export function TextBehindPanel({ userId }: { userId: string }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-lg font-semibold">Text Behind</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Typography sits between the original photo and your subject cutout.
+          Switching modes keeps this cutout — no re-upload needed.
+        </p>
+      </div>
       <Button variant="secondary" onClick={addTextSet}>
         <PlusIcon className="mr-2" /> Add text set
       </Button>
-      <ScrollArea className="h-[calc(100vh-16rem)] pr-2">
+      {state.textSets.length === 0 && (
+        <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          Add a text set, then tune font, colour, position, and 3D tilt.
+        </p>
+      )}
+      <ScrollArea className="h-[calc(100vh-18rem)] pr-2">
         <Accordion type="single" collapsible className="w-full">
           {state.textSets.map((textSet) => (
             <TextCustomizer
@@ -40,17 +53,20 @@ export function PopOutPanel() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Reuses your existing subject cutout. Pick a breakout frame — no re-upload.
-      </p>
+      <div>
+        <h2 className="text-lg font-semibold">Pop-Out Studio</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Polaroid Pop is the reference quality target — the subject shares one
+          contain-fit with the framed photo and only breaks over the top edge.
+        </p>
+      </div>
       <div className="grid gap-3">
-        {POP_OUT_PRESETS.map((preset) => (
+        {Object.values(POP_OUT_TEMPLATES).map((preset) => (
           <button
             key={preset.id}
             type="button"
             onClick={() => setPopOutPreset(preset.id)}
             className="rounded-xl border border-border p-4 text-left transition hover:border-[color:var(--ff-ember)]"
-            data-active={state.popOutPreset === preset.id}
             style={
               state.popOutPreset === preset.id
                 ? { borderColor: "var(--ff-ember)" }
@@ -58,7 +74,9 @@ export function PopOutPanel() {
             }
           >
             <p className="font-medium">{preset.name}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{preset.description}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {preset.description}
+            </p>
           </button>
         ))}
       </div>
@@ -71,9 +89,13 @@ export function PosterPanel() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        JSON-driven templates. Your cutout stays on top of the poster art.
-      </p>
+      <div>
+        <h2 className="text-lg font-semibold">Poster Studio</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          A small set of high-quality templates. Your cutout stays aligned on
+          top of the poster art.
+        </p>
+      </div>
       <div className="grid gap-3">
         {POSTER_TEMPLATES.map((template) => (
           <button
@@ -91,7 +113,9 @@ export function PosterPanel() {
               {template.category}
             </p>
             <p className="mt-1 font-medium">{template.name}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{template.exportLabel}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {template.headline} · {template.exportLabel}
+            </p>
           </button>
         ))}
       </div>
