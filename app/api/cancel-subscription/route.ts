@@ -1,26 +1,21 @@
-import { stripe } from "@/lib/stripe";
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getStripe } from "@/lib/stripe";
+import { createServiceSupabase } from "@/lib/billing/entitlements";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '', 
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
-
+/** Legacy Stripe cancel — retained until Dodo portal is verified. */
 export async function POST(req: Request) {
   try {
     const { subscription_id } = await req.json();
-    // Cancel the subscription on Stripe
-    await stripe.subscriptions.cancel(subscription_id);
+    await getStripe().subscriptions.cancel(subscription_id);
 
-    // Update the Supabase row
+    const supabaseAdmin = createServiceSupabase();
     const { error } = await supabaseAdmin
-      .from('profiles')
+      .from("profiles")
       .update({
         paid: false,
-        subscription_id: null
+        subscription_id: null,
       })
-      .eq('subscription_id', subscription_id);
+      .eq("subscription_id", subscription_id);
 
     if (error) {
       throw new Error(`Supabase update error: ${error.message}`);
@@ -29,6 +24,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Subscription cancelled successfully" });
   } catch (error) {
     console.error("Error cancelling subscription:", error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return NextResponse.json({ error }, { status: 500 });
   }
 }

@@ -16,7 +16,7 @@ const Authenticate = () => {
                 access_type: 'offline',
                 prompt: 'consent',
             },
-            redirectTo: 'https://textbehindimage.rexanwong.xyz/app'
+            redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')}/studio`
         },
     })
 
@@ -35,8 +35,10 @@ const Authenticate = () => {
       </AlertDialogTrigger>
       <AlertDialogContent className="sm:max-w-[425px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Authenticate with Google</AlertDialogTitle>
-          <AlertDialogDescription>To continue, please sign in with your Google account.</AlertDialogDescription>
+          <AlertDialogTitle>Sign in to Fayframe</AlertDialogTitle>
+          <AlertDialogDescription>
+            Continue with Google to save your plan, generations, and billing.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-4 py-4">
             <Button variant="outline" className="w-full gap-2" onClick={() => signInWithGoogle()}>

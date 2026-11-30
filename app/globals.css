@@ -2,71 +2,206 @@
 @tailwind components;
 @tailwind utilities;
 
-
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
+    --background: 40 20% 97%;
+    --foreground: 0 0% 6%;
+    --card: 40 25% 99%;
+    --card-foreground: 0 0% 6%;
+    --popover: 40 25% 99%;
+    --popover-foreground: 0 0% 6%;
+    --primary: 12 100% 59%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 40 12% 92%;
+    --secondary-foreground: 0 0% 10%;
+    --muted: 40 10% 92%;
+    --muted-foreground: 0 0% 38%;
+    --accent: 12 100% 59%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
-    --radius: 0.5rem;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --border: 30 10% 86%;
+    --input: 30 10% 86%;
+    --ring: 12 100% 59%;
+    --radius: 0.75rem;
+    --ff-ink: #0a0a0a;
+    --ff-paper: #f6f1e8;
+    --ff-ember: #ff4d2e;
+    --ff-mist: #cfc6b8;
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --background: 0 0% 4%;
+    --foreground: 40 20% 96%;
+    --card: 0 0% 7%;
+    --card-foreground: 40 20% 96%;
+    --popover: 0 0% 7%;
+    --popover-foreground: 40 20% 96%;
+    --primary: 12 100% 59%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 40 20% 96%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 40 8% 65%;
+    --accent: 12 100% 59%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62% 40%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --border: 0 0% 16%;
+    --input: 0 0% 16%;
+    --ring: 12 100% 59%;
+    --ff-ink: #f6f1e8;
+    --ff-paper: #0a0a0a;
+    --ff-ember: #ff4d2e;
+    --ff-mist: #3a3530;
   }
 }
-
-
 
 @layer base {
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-ff-body), system-ui, sans-serif;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 10% -10%, rgba(255, 77, 46, 0.12), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 90% 0%, rgba(246, 241, 232, 0.35), transparent 50%);
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 10% -10%, rgba(255, 77, 46, 0.18), transparent 55%),
+      radial-gradient(ellipse 50% 35% at 100% 0%, rgba(255, 255, 255, 0.04), transparent 45%);
+  }
+
+  h1, h2, h3, .ff-display {
+    font-family: var(--font-ff-display), system-ui, sans-serif;
+    letter-spacing: -0.03em;
+  }
+}
+
+@layer components {
+  .ff-header {
+    @apply sticky top-0 z-40 flex items-center justify-between gap-4 px-5 py-4 md:px-10;
+    backdrop-filter: blur(14px);
+    background: color-mix(in oklab, hsl(var(--background)) 78%, transparent);
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .ff-brand {
+    @apply flex items-center gap-2 text-lg font-semibold tracking-tight;
+    font-family: var(--font-ff-display), system-ui, sans-serif;
+  }
+
+  .ff-brand-mark {
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 2px solid var(--ff-ember);
+    box-shadow: 4px 4px 0 0 var(--ff-ember);
+  }
+
+  .ff-nav {
+    @apply hidden items-center gap-6 text-sm md:flex;
+  }
+
+  .ff-nav a {
+    @apply text-muted-foreground transition-colors hover:text-foreground;
+  }
+
+  .ff-header-actions {
+    @apply flex items-center gap-2;
+  }
+
+  .ff-hero {
+    @apply relative mx-auto flex min-h-[88vh] w-full max-w-6xl flex-col justify-center px-5 py-16 md:px-10;
+  }
+
+  .ff-kicker {
+    @apply mb-4 text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--ff-ember)];
+  }
+
+  .ff-hero-title {
+    @apply max-w-4xl text-5xl font-semibold leading-[0.95] md:text-7xl;
+  }
+
+  .ff-hero-copy {
+    @apply mt-5 max-w-xl text-base text-muted-foreground md:text-lg;
+  }
+
+  .ff-cta-row {
+    @apply mt-8 flex flex-wrap items-center gap-3;
+  }
+
+  .ff-section {
+    @apply mx-auto w-full max-w-6xl px-5 py-16 md:px-10 md:py-24;
+  }
+
+  .ff-studio-grid {
+    @apply mt-10 grid gap-5 md:grid-cols-3;
+  }
+
+  .ff-studio-card {
+    @apply relative overflow-hidden rounded-2xl border border-border bg-card p-6 transition;
+  }
+
+  .ff-studio-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--ff-ember) 45%, hsl(var(--border)));
+  }
+
+  .ff-frame-stage {
+    @apply relative overflow-hidden rounded-2xl border border-border bg-[color:var(--ff-ink)];
+    min-height: 280px;
+  }
+
+  .ff-frame-stage::after {
+    content: "";
+    position: absolute;
+    inset: 18% 22% auto;
+    height: 58%;
+    border: 2px solid rgba(255, 77, 46, 0.85);
+    box-shadow: 10px 12px 0 rgba(255, 77, 46, 0.35);
+    pointer-events: none;
+  }
+
+  .ff-pricing-grid {
+    @apply mt-10 grid gap-5 md:grid-cols-3;
+  }
+
+  .ff-price-card {
+    @apply flex flex-col rounded-2xl border border-border bg-card p-6;
+  }
+
+  .ff-price-card[data-highlighted="true"] {
+    border-color: var(--ff-ember);
+    box-shadow: 0 0 0 1px var(--ff-ember);
+  }
+
+  .ff-studio-shell {
+    @apply flex min-h-screen flex-col;
+  }
+
+  .ff-mode-tabs {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .ff-mode-tab {
+    @apply rounded-full border border-border px-3 py-1.5 text-sm transition;
+  }
+
+  .ff-mode-tab[data-active="true"] {
+    background: var(--ff-ember);
+    color: white;
+    border-color: var(--ff-ember);
+  }
+
+  .ff-canvas-wrap {
+    @apply relative min-h-[360px] w-full overflow-hidden rounded-xl border border-border bg-muted/40;
   }
 }

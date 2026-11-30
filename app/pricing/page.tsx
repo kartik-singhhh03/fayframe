@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import axios from "axios";
+import SiteHeader from "@/components/site/site-header";
+import { Button } from "@/components/ui/button";
+import { FAYFRAME_PLANS, type PlanKey } from "@/lib/billing/plans";
+import { useUser } from "@/hooks/useUser";
+import { useToast } from "@/hooks/use-toast";
+import AdSenseSlot from "@/components/ads/adsense-slot";
+
+export default function PricingPage() {
+  const { user } = useUser();
+  const { toast } = useToast();
+  const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
+
+  const startCheckout = async (planKey: PlanKey) => {
+    if (!user) {
+      toast({
+        title: "Sign in required",
+        description: "Open the studio and sign in with Google before upgrading.",
+      });
+      return;
+    }
+
+    setLoadingPlan(planKey);
+    try {
+      const { data } = await axios.post("/api/billing/checkout", { planKey });
+      if (data?.checkout_url) {
+        window.location.href = data.checkout_url;
+        return;
+      }
+      throw new Error(data?.error || "Missing checkout URL");
+    } catch (error) {
+      toast({
+        title: "Checkout unavailable",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Could not start Dodo checkout. Check server configuration.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen">
+      <SiteHeader />
+      <section className="ff-section">
+        <p className="ff-kicker">Pricing</p>
+        <h1 className="text-4xl md:text-6xl">Simple plans. Serious frames.</h1>
+        <p className="mt-4 max-w-2xl text-muted-foreground">
+          Free includes limited exports. Pro unlocks every studio, template pack,
+          and watermark-free downloads. Billing runs through Dodo Payments.
+        </p>
+
+        <div className="ff-pricing-grid">
+          <div className="ff-price-card">
+            <h2 className="text-xl font-semibold">Free</h2>
+            <p className="mt-2 text-4xl font-semibold">₹0</p>
+            <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
+              <li>2 free generations</li>
+              <li>Text Behind basics</li>
+              <li>Sample templates</li>
+            </ul>
+            <Button asChild className="mt-8" variant="outline">
+              <Link href="/studio">Start free</Link>
+            </Button>
+          </div>
+
+          {FAYFRAME_PLANS.map((plan) => (
+            <div
+              key={plan.key}
+              className="ff-price-card"
+              data-highlighted={plan.highlighted ? "true" : "false"}
+            >
+              <h2 className="text-xl font-semibold">{plan.name}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
+              <p className="mt-4 text-4xl font-semibold">
+                {plan.displayPriceInr}
+                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  /{plan.interval}
+                </span>
+              </p>
+              <p className="text-xs text-muted-foreground">{plan.displayPriceUsd} USD equivalent</p>
+              <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
+                {plan.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+              <Button
+                className="mt-8"
+                disabled={loadingPlan === plan.key}
+                onClick={() => startCheckout(plan.key)}
+              >
+                {loadingPlan === plan.key ? "Redirecting…" : "Upgrade"}
+              </Button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="ff-section border-t border-border">
+        <AdSenseSlot placement="landing" className="mx-auto max-w-3xl" />
+      </section>
+    </div>
+  );
+}

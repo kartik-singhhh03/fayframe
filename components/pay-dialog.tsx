@@ -45,24 +45,24 @@ const PlanCard: React.FC<Plan> = ({ userDetails, userEmail, title, description, 
     const [isAnnual, setIsAnnual] = React.useState(false);
     
     const handleDirectToPaymentLink = async () => {
-        setLoading(true); 
+        setLoading(true);
         try {
-            const response = await axios.post('/api/create-checkout-session', {
-                user_id: userDetails.id,
-                email: userEmail,
-                plan_name: "Text Behind Image Pro Plan",
-                plan_type: isAnnual ? 'ANNUAL' : 'MONTHLY',
+            const response = await axios.post('/api/billing/checkout', {
+                planKey: isAnnual ? 'pro_yearly' : 'pro_monthly',
             });
-
-            router.push(response.data.paymentLink);
+            if (response.data.checkout_url) {
+                window.location.href = response.data.checkout_url;
+                return;
+            }
+            throw new Error(response.data.error || 'Missing checkout URL');
         } catch (error) {
             toast({
                 title: "Error",
-                description: "Failed to create checkout session",
+                description: error instanceof Error ? error.message : "Failed to create checkout session",
                 variant: "destructive"
             });
         } finally {
-            setLoading(false);   
+            setLoading(false);
         }
     }
 
@@ -171,36 +171,50 @@ const PayDialog: React.FC<PayDialogProps> = ({ userDetails, userEmail, isOpen, o
   const [isAnnual, setIsAnnual] = React.useState(true);
 
   const handleDirectToPaymentLink = async () => {
-    setLoading(true); 
+    setLoading(true);
     try {
-      const response = await axios.post('/api/create-checkout-session', {
-        user_id: userDetails.id,
-        email: userEmail,
-        plan_name: "Text Behind Image Pro Plan",
-        plan_type: isAnnual ? 'ANNUAL' : 'MONTHLY',
+      const response = await axios.post('/api/billing/checkout', {
+        planKey: isAnnual ? 'pro_yearly' : 'pro_monthly',
       });
 
-      router.push(response.data.paymentLink);
+      if (response.data.checkout_url) {
+        window.location.href = response.data.checkout_url;
+        return;
+      }
+      throw new Error(response.data.error || 'Missing checkout URL');
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to create checkout session",
+        description: error instanceof Error ? error.message : "Failed to create checkout session",
         variant: "destructive"
       });
     } finally {
-      setLoading(false);   
+      setLoading(false);
     }
   }
 
   const handleCancelSubscription = async () => {
     setLoading(true);
     try {
+      // Prefer Dodo customer portal for cancellations when linked.
+      const portal = await fetch('/api/billing/portal');
+      if (portal.ok) {
+        const data = await portal.json();
+        if (data.portal_url) {
+          window.location.href = data.portal_url;
+          return;
+        }
+      }
+
+      // Legacy Stripe cancel kept temporarily until Dodo is fully live.
       const response = await fetch('/api/cancel-subscription', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ subscription_id: userDetails.subscription_id }),
+        body: JSON.stringify({
+          subscription_id: userDetails.dodo_subscription_id || userDetails.subscription_id,
+        }),
       });
 
       if (!response.ok) {
