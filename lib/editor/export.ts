@@ -1,5 +1,6 @@
 import { composeScene, triggerDownload } from "./compose";
-import type { TextSet } from "./types";
+import type { ImageViewport, TextSet } from "./types";
+import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 
 export type ExportFormat = "image/png" | "image/jpeg" | "image/webp";
 
@@ -37,6 +38,7 @@ export async function exportTextBehind(options: {
   size: ExportSize;
   format: ExportFormat;
   quality?: number;
+  viewport?: ImageViewport;
 }): Promise<{ dataUrl: string; filename: string }> {
   // Wait for fonts used in text layers.
   if (typeof document !== "undefined" && "fonts" in document) {
@@ -52,6 +54,7 @@ export async function exportTextBehind(options: {
     backgroundSrc: options.backgroundSrc,
     foregroundSrc: options.foregroundSrc,
     textSets: options.textSets,
+    viewport: options.viewport || DEFAULT_IMAGE_VIEWPORT,
   });
 
   const img = await loadImage(fullResUrl);

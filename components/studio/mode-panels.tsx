@@ -104,7 +104,7 @@ export function TextBehindPanel({ userId }: { userId: string }) {
           effects.
         </p>
       )}
-      <ScrollArea className="h-[calc(100vh-26rem)] pr-2">
+      <ScrollArea className="h-[min(52vh,calc(100vh-22rem))] pr-2 lg:h-[calc(100vh-26rem)]">
         <Accordion type="single" collapsible className="w-full">
           {state.textSets.map((textSet) => (
             <TextCustomizer

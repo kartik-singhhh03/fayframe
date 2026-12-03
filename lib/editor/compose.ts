@@ -1,14 +1,24 @@
-import type { TextSet } from "./types";
+import type { ImageViewport, TextSet } from "./types";
+import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 
 export interface ComposeOptions {
   canvas: HTMLCanvasElement;
   backgroundSrc: string;
   foregroundSrc: string | null;
   textSets: TextSet[];
+  viewport?: ImageViewport;
   /** Extra draw pass after text-behind, before foreground (frames, posters). */
-  drawMidground?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  drawMidground?: (
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number
+  ) => void;
   /** Extra draw pass after foreground (stickers, overlays). */
-  drawOverlay?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  drawOverlay?: (
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number
+  ) => void;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -19,6 +29,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = reject;
     img.src = src;
   });
+}
+
+function clampCrop(v: number) {
+  return Math.max(0, Math.min(0.35, v));
 }
 
 function wrapLines(
@@ -146,20 +160,70 @@ function drawTextSets(
     .forEach((textSet) => drawTextBlock(ctx, canvas, textSet));
 }
 
+function applyViewportTransform(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  viewport: ImageViewport
+) {
+  const zoom = Math.max(1, Math.min(3, viewport.zoom || 1));
+  const ox = ((viewport.offsetX || 0) / 100) * width;
+  const oy = ((viewport.offsetY || 0) / 100) * height;
+  ctx.translate(width / 2 + ox, height / 2 + oy);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-width / 2, -height / 2);
+}
+
 /**
  * Text Behind composition order:
  * background → behind text → (optional midground) → foreground cutout → front text → overlay
+ *
+ * Crop/zoom/pan apply identically to original and cutout so they stay locked.
  */
 export async function composeScene(options: ComposeOptions): Promise<string> {
-  const { canvas, backgroundSrc, foregroundSrc, textSets, drawMidground, drawOverlay } =
-    options;
+  const {
+    canvas,
+    backgroundSrc,
+    foregroundSrc,
+    textSets,
+    drawMidground,
+    drawOverlay,
+  } = options;
+  const viewport = options.viewport || DEFAULT_IMAGE_VIEWPORT;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable");
 
   const bgImg = await loadImage(backgroundSrc);
-  canvas.width = bgImg.width;
-  canvas.height = bgImg.height;
-  ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+  const srcW = bgImg.naturalWidth || bgImg.width;
+  const srcH = bgImg.naturalHeight || bgImg.height;
+
+  const cL = clampCrop(viewport.cropLeft || 0);
+  const cR = clampCrop(viewport.cropRight || 0);
+  const cT = clampCrop(viewport.cropTop || 0);
+  const cB = clampCrop(viewport.cropBottom || 0);
+
+  const cropX = srcW * cL;
+  const cropY = srcH * cT;
+  const cropW = Math.max(1, srcW * (1 - cL - cR));
+  const cropH = Math.max(1, srcH * (1 - cT - cB));
+
+  canvas.width = Math.round(cropW);
+  canvas.height = Math.round(cropH);
+
+  ctx.save();
+  applyViewportTransform(ctx, canvas.width, canvas.height, viewport);
+
+  ctx.drawImage(
+    bgImg,
+    cropX,
+    cropY,
+    cropW,
+    cropH,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
 
   drawTextSets(ctx, canvas, textSets, "behind");
 
@@ -169,7 +233,17 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
 
   if (foregroundSrc) {
     const fg = await loadImage(foregroundSrc);
-    ctx.drawImage(fg, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      fg,
+      cropX,
+      cropY,
+      cropW,
+      cropH,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
   }
 
   drawTextSets(ctx, canvas, textSets, "front");
@@ -178,10 +252,15 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
     drawOverlay(ctx, canvas.width, canvas.height);
   }
 
+  ctx.restore();
+
   return canvas.toDataURL("image/png");
 }
 
-export function triggerDownload(dataUrl: string, filename = "fayframe-export.png") {
+export function triggerDownload(
+  dataUrl: string,
+  filename = "fayframe-export.png"
+) {
   const link = document.createElement("a");
   link.download = filename;
   link.href = dataUrl;

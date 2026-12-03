@@ -51,7 +51,7 @@ const faqs = [
   },
   {
     q: "Is Text Behind free?",
-    a: "Yes — basic Text Behind, free fonts and standard export are available. Pro unlocks premium styles, advanced effects and HD exports.",
+    a: "Yes — guest editing, the eight style presets, and standard export are available. Sign in and upgrade for higher generation limits and billing-synced Pro entitlements.",
   },
   {
     q: "Will there be other tools?",

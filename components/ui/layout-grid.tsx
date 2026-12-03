@@ -60,7 +60,14 @@ export const LayoutGrid = ({ cards }: { cards: Card[] }) => {
 };
 
 const ImageComponent = ({ card }: { card: Card }) => {
-  const MotionImage = motion.create(forwardRef<HTMLImageElement, ImageProps>((props, ref) => <Image {...props} ref={ref} />));
+  const MotionImage = motion.create(
+    forwardRef<HTMLImageElement, ImageProps>(function MotionNextImage(
+      props,
+      ref
+    ) {
+      return <Image alt="" {...props} ref={ref} />;
+    })
+  );
 
   return (
     <MotionImage

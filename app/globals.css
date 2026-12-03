@@ -187,6 +187,24 @@
     @apply flex min-h-screen flex-col;
   }
 
+  .ff-viewport-toolbar input[type="range"] {
+    touch-action: none;
+  }
+
+  .ff-export-bar {
+    @apply sticky bottom-0 z-10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80;
+  }
+
+  @media (max-width: 640px) {
+    .ff-canvas-wrap {
+      @apply min-h-[240px] rounded-lg;
+    }
+
+    .ff-studio-shell header {
+      gap: 0.5rem;
+    }
+  }
+
   .ff-mode-tabs {
     @apply flex flex-wrap gap-2;
   }

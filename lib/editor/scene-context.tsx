@@ -11,7 +11,9 @@ import React, {
 import { removeBackground } from "@imgly/background-removal";
 import {
   createDefaultTextSet,
+  DEFAULT_IMAGE_VIEWPORT,
   DEFAULT_POP_OUT_CONTROLS,
+  type ImageViewport,
   type PopOutControls,
   type PopOutPreset,
   type SceneState,
@@ -34,6 +36,9 @@ type SceneAction =
   | { type: "SET_SETUP_DONE"; done: boolean }
   | { type: "SET_TEXT_SETS"; textSets: TextSet[] }
   | { type: "SET_PRESET"; presetId: string | null }
+  | { type: "SET_VIEWPORT"; viewport: Partial<ImageViewport> }
+  | { type: "RESET_VIEWPORT" }
+  | { type: "SET_SHOW_BEFORE"; show: boolean }
   | { type: "RESET_IMAGE" }
   | { type: "HYDRATE"; state: SceneState };
 
@@ -48,6 +53,8 @@ const initialState: SceneState = {
   popOutControls: mergePolaroidControls("floating"),
   posterTemplateId: null,
   activePresetId: null,
+  imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
+  showBefore: false,
 };
 
 function reducer(state: SceneState, action: SceneAction): SceneState {
@@ -90,6 +97,8 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
         selectedImage: action.url,
         isImageSetupDone: false,
         removedBgImageUrl: null,
+        imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
+        showBefore: false,
       };
     case "SET_CUTOUT":
       return { ...state, removedBgImageUrl: action.url };
@@ -99,12 +108,72 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
       return { ...state, textSets: action.textSets };
     case "SET_PRESET":
       return { ...state, activePresetId: action.presetId };
+    case "SET_VIEWPORT":
+      return {
+        ...state,
+        imageViewport: {
+          ...state.imageViewport,
+          ...action.viewport,
+          zoom: Math.max(
+            1,
+            Math.min(3, action.viewport.zoom ?? state.imageViewport.zoom)
+          ),
+          offsetX: Math.max(
+            -50,
+            Math.min(
+              50,
+              action.viewport.offsetX ?? state.imageViewport.offsetX
+            )
+          ),
+          offsetY: Math.max(
+            -50,
+            Math.min(
+              50,
+              action.viewport.offsetY ?? state.imageViewport.offsetY
+            )
+          ),
+          cropTop: Math.max(
+            0,
+            Math.min(
+              0.35,
+              action.viewport.cropTop ?? state.imageViewport.cropTop
+            )
+          ),
+          cropRight: Math.max(
+            0,
+            Math.min(
+              0.35,
+              action.viewport.cropRight ?? state.imageViewport.cropRight
+            )
+          ),
+          cropBottom: Math.max(
+            0,
+            Math.min(
+              0.35,
+              action.viewport.cropBottom ?? state.imageViewport.cropBottom
+            )
+          ),
+          cropLeft: Math.max(
+            0,
+            Math.min(
+              0.35,
+              action.viewport.cropLeft ?? state.imageViewport.cropLeft
+            )
+          ),
+        },
+      };
+    case "RESET_VIEWPORT":
+      return { ...state, imageViewport: { ...DEFAULT_IMAGE_VIEWPORT } };
+    case "SET_SHOW_BEFORE":
+      return { ...state, showBefore: action.show };
     case "RESET_IMAGE":
       return {
         ...state,
         selectedImage: null,
         removedBgImageUrl: null,
         isImageSetupDone: false,
+        imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
+        showBefore: false,
       };
     case "HYDRATE":
       return {
@@ -113,6 +182,10 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
         popOutControls:
           action.state.popOutControls || { ...DEFAULT_POP_OUT_CONTROLS },
         activePresetId: action.state.activePresetId ?? null,
+        imageViewport: action.state.imageViewport
+          ? { ...DEFAULT_IMAGE_VIEWPORT, ...action.state.imageViewport }
+          : { ...DEFAULT_IMAGE_VIEWPORT },
+        showBefore: action.state.showBefore ?? false,
         textSets: (action.state.textSets || []).map((t) => ({
           ...createDefaultTextSet(t.id),
           ...t,
@@ -139,6 +212,9 @@ interface SceneContextValue {
   updateTextSet: (id: number, attribute: string, value: unknown) => void;
   duplicateTextSet: (textSet: TextSet) => void;
   removeTextSet: (id: number) => void;
+  updateViewport: (viewport: Partial<ImageViewport>) => void;
+  resetViewport: () => void;
+  setShowBefore: (show: boolean) => void;
   undo: () => void;
   redo: () => void;
   resetImage: () => void;
@@ -262,6 +338,20 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     [pushHistory, state]
   );
 
+  const updateViewport = useCallback((viewport: Partial<ImageViewport>) => {
+    // Continuous sliders — skip history spam; Reset position is the undo path.
+    dispatch({ type: "SET_VIEWPORT", viewport });
+  }, []);
+
+  const resetViewport = useCallback(() => {
+    pushHistory(state);
+    dispatch({ type: "RESET_VIEWPORT" });
+  }, [pushHistory, state]);
+
+  const setShowBefore = useCallback((show: boolean) => {
+    dispatch({ type: "SET_SHOW_BEFORE", show });
+  }, []);
+
   const undo = useCallback(() => {
     const previous = pastRef.current.pop();
     if (!previous) return;
@@ -298,6 +388,9 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       updateTextSet,
       duplicateTextSet,
       removeTextSet,
+      updateViewport,
+      resetViewport,
+      setShowBefore,
       undo,
       redo,
       resetImage,
@@ -316,6 +409,9 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       updateTextSet,
       duplicateTextSet,
       removeTextSet,
+      updateViewport,
+      resetViewport,
+      setShowBefore,
       undo,
       redo,
       resetImage,

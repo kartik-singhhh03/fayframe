@@ -118,6 +118,7 @@ function StudioWorkspace({
         textSets: state.textSets,
         size: size as ExportSize,
         format: exportFormat,
+        viewport: state.imageViewport,
       });
       downloadExport(dataUrl, filename);
     } finally {
@@ -126,10 +127,10 @@ function StudioWorkspace({
   };
 
   return (
-    <div className="ff-studio-shell">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 md:px-8">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="ff-brand text-base">
+    <div className="ff-studio-shell overflow-x-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 md:px-8 md:py-4">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <Link href="/" className="ff-brand shrink-0 text-base">
             <span className="ff-brand-mark" aria-hidden />
             Fayframe
           </Link>
@@ -161,12 +162,12 @@ function StudioWorkspace({
         </div>
       </header>
 
-      <div className="grid flex-1 gap-6 p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] md:px-8">
-        <div className="space-y-4">
+      <div className="grid flex-1 gap-4 p-4 sm:gap-6 sm:p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] md:px-8">
+        <div className="min-w-0 space-y-4">
           <canvas ref={canvasRef} className="hidden" />
           <CanvasPreview />
-          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3">
-            <label className="grid gap-1 text-xs">
+          <div className="ff-export-bar flex flex-wrap items-end gap-3 rounded-xl border border-border p-3">
+            <label className="grid min-w-[8rem] flex-1 gap-1 text-xs">
               <span className="text-muted-foreground">Export size</span>
               <select
                 className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
@@ -180,7 +181,7 @@ function StudioWorkspace({
                 ))}
               </select>
             </label>
-            <label className="grid gap-1 text-xs">
+            <label className="grid min-w-[5rem] gap-1 text-xs">
               <span className="text-muted-foreground">Format</span>
               <select
                 className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
@@ -198,6 +199,7 @@ function StudioWorkspace({
             </label>
             <Button
               variant="secondary"
+              className="w-full sm:w-auto"
               onClick={exportImage}
               disabled={!state.isImageSetupDone || exporting}
             >
@@ -214,7 +216,7 @@ function StudioWorkspace({
             </p>
           )}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 pb-20 lg:pb-0">
           <TextBehindPanel userId={currentUser.id} />
         </div>
       </div>

@@ -60,6 +60,30 @@ export interface PopOutControls {
   autoBreakout?: boolean;
 }
 
+/** Shared transform for original + cutout (must stay locked together). */
+export interface ImageViewport {
+  /** 1 = fit, up to ~3 */
+  zoom: number;
+  /** Pan as % of stage (-50..50) */
+  offsetX: number;
+  offsetY: number;
+  /** Edge crop as fraction of image (0..0.35) */
+  cropTop: number;
+  cropRight: number;
+  cropBottom: number;
+  cropLeft: number;
+}
+
+export const DEFAULT_IMAGE_VIEWPORT: ImageViewport = {
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+  cropTop: 0,
+  cropRight: 0,
+  cropBottom: 0,
+  cropLeft: 0,
+};
+
 export interface SceneState {
   selectedImage: string | null;
   removedBgImageUrl: string | null;
@@ -72,6 +96,9 @@ export interface SceneState {
   popOutControls: PopOutControls;
   posterTemplateId: string | null;
   activePresetId: string | null;
+  imageViewport: ImageViewport;
+  /** Hide typography + cutout to show original photo only. */
+  showBefore: boolean;
 }
 
 export function createDefaultTextSet(id = 1): TextSet {
