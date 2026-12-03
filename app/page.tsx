@@ -54,8 +54,8 @@ const faqs = [
     a: "Yes — basic Text Behind, free fonts and standard export are available. Pro unlocks premium styles, advanced effects and HD exports.",
   },
   {
-    q: "What about Pop-Out and Poster?",
-    a: "They remain as secondary tools in the studio. Fayframe’s core identity is Text Behind Image.",
+    q: "Will there be other tools?",
+    a: "This launch is Text Behind Image only. Experimental tools stay offline until they meet the same quality bar.",
   },
 ];
 
@@ -90,8 +90,9 @@ export default function LandingPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
         >
-          Create stunning photos with bold typography placed naturally behind
-          you. Upload, customize and download in seconds.
+          Put stunning typography behind yourself in seconds. Upload a photo,
+          customize your text and create professional-looking designs without
+          any design skills.
         </motion.p>
         <motion.div
           className="ff-cta-row"
@@ -100,7 +101,7 @@ export default function LandingPage() {
           transition={{ delay: 0.16 }}
         >
           <Button asChild size="lg" className="rounded-full px-8">
-            <Link href="/studio">Upload photo</Link>
+            <Link href="/studio">Create your design</Link>
           </Button>
           <Button
             asChild
@@ -311,24 +312,14 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Secondary tools — quiet */}
-      <section className="ff-section border-t border-border !py-12">
-        <p className="text-sm text-muted-foreground">
-          Also in the studio (secondary):{" "}
-          <Link
-            href="/studio?mode=pop-out"
-            className="underline-offset-2 hover:underline"
-          >
-            Pop-Out
-          </Link>{" "}
-          ·{" "}
-          <Link
-            href="/studio?mode=poster"
-            className="underline-offset-2 hover:underline"
-          >
-            Poster templates
-          </Link>
+      <section className="ff-section border-t border-border !py-16 text-center">
+        <h2 className="text-3xl md:text-5xl">Ready to stand out?</h2>
+        <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
+          Upload a photo and put typography behind your subject in seconds.
         </p>
+        <Button asChild size="lg" className="mt-8 rounded-full px-8">
+          <Link href="/studio">Create your design</Link>
+        </Button>
       </section>
 
       <section className="ff-section border-t border-border !pt-8">

@@ -1,49 +1,44 @@
-# Fayframe Regression Checklist
+# Regression Checklist — Text Behind MVP
 
-**Branch:** `fayframe/transform`  
-**Date:** 30 Nov 2026
+## Segmentation
 
-Legend: PASS / FAIL / BLOCKED (needs credentials) / N/A
+- [ ] Upload JPG/PNG/WebP  
+- [ ] Progress indicator while separating subject  
+- [ ] Cutout aligns with original (contain)  
+- [ ] Editing text does **not** re-run segmentation  
+- [ ] Mode/preset changes keep the same cutout  
 
-## Image engine (no model changes)
+## Typography
 
-| Test | Result | Notes |
-|---|---|---|
-| Upload JPG/PNG | PASS* | UI + `processFile` → `removeBackground` path unchanged |
-| Foreground segmentation | PASS* | Still `@imgly/background-removal` default model |
-| Transparent cutout retained in scene state | PASS | Mode switches do not clear cutout |
-| Text Behind composition order | PASS | `composeScene`: original → text → cutout |
-| Multiple text layers | PASS | Accordion + add/duplicate/remove |
-| Font customization | PASS | Existing `TextCustomizer` / font picker |
-| Export Text Behind PNG | PASS | HD export via canvas `toDataURL` |
-| Switch Text Behind ↔ Pop-Out without re-upload | PASS | Shared `SceneProvider` state |
-| Switch to Poster without re-upload | PASS | Same cutout reused |
+- [ ] Add / duplicate / delete layers  
+- [ ] Preset apply replaces editable layers  
+- [ ] Font, size, weight, colour, opacity, rotation  
+- [ ] Letter spacing / tilt (Pro-gated when unpaid)  
+- [ ] Outline + depth behind/front  
+- [ ] Hide / lock layer  
 
-\* Manual browser verification recommended after pull; build compiles these paths.
+## Export
 
-## Auth & marketing
+- [ ] PNG / JPEG / WebP download  
+- [ ] Each social size renders at target resolution  
+- [ ] Subject/text alignment matches canvas preview  
 
-| Test | Result | Notes |
-|---|---|---|
-| Pricing page renders | PASS | `/pricing` |
-| Landing page renders | PASS | `/` Fayframe brand |
-| Google OAuth UI present | PASS | `Authenticate` dialog |
-| Live Google login | BLOCKED | Needs real Supabase + Google OAuth redirect to `/studio` |
-| Session-gated studio | PASS | Local unlock via `NEXT_PUBLIC_LOCAL_EDITOR` |
+## Auth & billing (no prod secrets required for code presence)
 
-## Pop-Out / Poster
+- [ ] Guest editor loads  
+- [ ] Sign-in UI available  
+- [ ] `/api/billing/checkout` route still present  
+- [ ] `/api/billing/webhook` route still present  
+- [ ] `/pricing` checkout button still posts to Dodo route  
 
-| Test | Result | Notes |
-|---|---|---|
-| Polaroid preview clip/overlap | PASS | Dedicated `PopOutPreview` + template config |
-| Polaroid HD export | PASS | `composePopOut` shared layout math |
-| Phone / Paper / Magazine presets | PASS | Config-driven; Polaroid is quality reference |
-| Poster template select + export | PASS | `composePoster` |
+## Ads
 
-## Known failures / gaps (documented, not silently “fixed” by removing features)
+- [ ] AdSense script in layout  
+- [ ] Landing slot renders on `/`  
+- [ ] No ad unit overlaid on studio canvas/export controls  
 
-1. **Live auth/billing** cannot be end-to-end verified without your Supabase/Dodo sandbox keys.
-2. **Partner ads** (`ads/browsercash`, etc.) still exist in the tree; studio no longer mounts them on critical export controls.
-3. **Pop-Out preview vs export** use the same ratios but CSS `clip-path` can differ slightly from canvas evenodd clipping on extreme aspect ratios — compare exports when polishing further.
-4. **Text Behind shadowSize** exists on the model but was already lightly used in the upstream editor; not expanded in this phase.
-5. **AGPL / IMG.LY** licensing still blocks proprietary commercial launch claims.
+## Negative (must NOT appear)
+
+- [ ] No Pop-Out / Poster tabs in studio header  
+- [ ] No homepage CTAs for Polaroid / Phone / Paper / Magazine / Poster  
+- [ ] Pricing does not claim “all three studios”  

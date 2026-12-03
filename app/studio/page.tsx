@@ -12,22 +12,32 @@ import PayDialog from "@/components/pay-dialog";
 import { Profile } from "@/types";
 import { SceneProvider, useScene } from "@/lib/editor/scene-context";
 import CanvasPreview from "@/components/studio/canvas-preview";
-import {
-  TextBehindPanel,
-  PopOutPanel,
-  PosterPanel,
-} from "@/components/studio/mode-panels";
-import { composeScene, triggerDownload } from "@/lib/editor/compose";
-import { composePopOut } from "@/lib/editor/popout-compose";
-import { composePoster } from "@/lib/editor/poster-compose";
-import type { StudioMode } from "@/lib/editor/types";
-import { POSTER_TEMPLATES } from "@/constants/templates";
+import { TextBehindPanel } from "@/components/studio/mode-panels";
 import {
   TEXT_BEHIND_PRESETS,
   presetToTextSets,
 } from "@/constants/text-behind-presets";
+import { FEATURES, isFeatureEnabled } from "@/lib/config/features";
+import {
+  EXPORT_FORMATS,
+  EXPORT_SIZES,
+  downloadExport,
+  exportTextBehind,
+  type ExportFormat,
+  type ExportSize,
+} from "@/lib/editor/export";
 
 const isLocalEditor = process.env.NEXT_PUBLIC_LOCAL_EDITOR === "true";
+
+const guestUser: Profile = {
+  id: "guest",
+  username: "guest",
+  full_name: "Guest",
+  avatar_url: "",
+  images_generated: 0,
+  paid: false,
+  subscription_id: "",
+};
 
 const localUser: Profile = {
   id: "local",
@@ -38,18 +48,6 @@ const localUser: Profile = {
   paid: true,
   subscription_id: "",
 };
-
-const PRIMARY_MODE = {
-  id: "text-behind" as StudioMode,
-  label: "Text Behind",
-};
-
-const SECONDARY_MODES: { id: StudioMode; label: string }[] = [
-  { id: "pop-out", label: "Pop-Out" },
-  { id: "poster", label: "Poster" },
-];
-
-const ALL_MODES = [PRIMARY_MODE, ...SECONDARY_MODES];
 
 function StudioWorkspace({
   currentUser,
@@ -62,6 +60,9 @@ function StudioWorkspace({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [exportSizeId, setExportSizeId] = useState("original");
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("image/png");
+  const [exporting, setExporting] = useState(false);
   const {
     state,
     setMode,
@@ -74,23 +75,19 @@ function StudioWorkspace({
     applyTextBehindPreset,
   } = useScene();
 
-  const modeParam = searchParams.get("mode");
   const presetParam = searchParams.get("preset");
 
   useEffect(() => {
-    const mode = modeParam as StudioMode | null;
-    if (mode && ALL_MODES.some((m) => m.id === mode)) {
-      setMode(mode);
-    }
-  }, [modeParam, setMode]);
+    // MVP: always Text Behind.
+    setMode("text-behind");
+  }, [setMode]);
 
   useEffect(() => {
     if (!presetParam) return;
     const preset = TEXT_BEHIND_PRESETS.find((p) => p.id === presetParam);
     if (!preset) return;
-    setMode("text-behind");
     applyTextBehindPreset(preset.id, presetToTextSets(preset));
-  }, [presetParam, setMode, applyTextBehindPreset]);
+  }, [presetParam, applyTextBehindPreset]);
 
   const handleUpload = () => {
     if (currentUser.paid || currentUser.images_generated < 2 || isLocalEditor) {
@@ -107,42 +104,25 @@ function StudioWorkspace({
   };
 
   const exportImage = async () => {
-    if (!canvasRef.current || !state.selectedImage || !state.isImageSetupDone) return;
-
-    let dataUrl: string;
-
-    if (state.mode === "pop-out") {
-      if (!state.removedBgImageUrl) return;
-      dataUrl = await composePopOut({
-        canvas: canvasRef.current,
-        originalSrc: state.selectedImage,
-        cutoutSrc: state.removedBgImageUrl,
-        preset: state.popOutPreset,
-        polaroidVariant: state.polaroidVariant,
-        controls: state.popOutControls,
-        mimeType: "image/png",
-      });
-    } else if (state.mode === "poster") {
-      const poster =
-        POSTER_TEMPLATES.find((t) => t.id === state.posterTemplateId) ||
-        POSTER_TEMPLATES[0];
-      dataUrl = await composePoster({
-        canvas: canvasRef.current,
-        originalSrc: state.selectedImage,
-        cutoutSrc: state.removedBgImageUrl,
-        template: poster,
-      });
-    } else {
-      // Text Behind — preserve original compose order and behaviour.
-      dataUrl = await composeScene({
+    if (!canvasRef.current || !state.selectedImage || !state.isImageSetupDone) {
+      return;
+    }
+    setExporting(true);
+    try {
+      const size =
+        EXPORT_SIZES.find((s) => s.id === exportSizeId) || EXPORT_SIZES[4];
+      const { dataUrl, filename } = await exportTextBehind({
         canvas: canvasRef.current,
         backgroundSrc: state.selectedImage,
         foregroundSrc: state.removedBgImageUrl,
         textSets: state.textSets,
+        size: size as ExportSize,
+        format: exportFormat,
       });
+      downloadExport(dataUrl, filename);
+    } finally {
+      setExporting(false);
     }
-
-    triggerDownload(dataUrl, `fayframe-${state.mode}.png`);
   };
 
   return (
@@ -153,30 +133,9 @@ function StudioWorkspace({
             <span className="ff-brand-mark" aria-hidden />
             Fayframe
           </Link>
-          <div className="ff-mode-tabs">
-            <button
-              type="button"
-              className="ff-mode-tab"
-              data-active={state.mode === PRIMARY_MODE.id}
-              data-primary="true"
-              onClick={() => setMode(PRIMARY_MODE.id)}
-            >
-              {PRIMARY_MODE.label}
-            </button>
-            {SECONDARY_MODES.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                className="ff-mode-tab"
-                data-active={state.mode === mode.id}
-                data-primary="false"
-                onClick={() => setMode(mode.id)}
-                title="Secondary tool"
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
+          <p className="hidden text-sm text-muted-foreground sm:block">
+            Text Behind Image editor
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -193,18 +152,11 @@ function StudioWorkspace({
             Redo
           </Button>
           <Button onClick={handleUpload} disabled={isProcessing}>
-            Upload image
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={exportImage}
-            disabled={!state.isImageSetupDone}
-          >
-            Export
+            {isProcessing ? "Processing…" : "Upload photo"}
           </Button>
           <ModeToggle />
           <Button variant="ghost" size="sm" onClick={() => setPayOpen(true)}>
-            {currentUser.paid ? "Plan" : "Upgrade"}
+            {currentUser.paid ? "Plan" : currentUser.id === "guest" ? "Sign in" : "Upgrade"}
           </Button>
         </div>
       </header>
@@ -213,18 +165,57 @@ function StudioWorkspace({
         <div className="space-y-4">
           <canvas ref={canvasRef} className="hidden" />
           <CanvasPreview />
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3">
+            <label className="grid gap-1 text-xs">
+              <span className="text-muted-foreground">Export size</span>
+              <select
+                className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                value={exportSizeId}
+                onChange={(e) => setExportSizeId(e.target.value)}
+              >
+                {EXPORT_SIZES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-xs">
+              <span className="text-muted-foreground">Format</span>
+              <select
+                className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                value={exportFormat}
+                onChange={(e) =>
+                  setExportFormat(e.target.value as ExportFormat)
+                }
+              >
+                {EXPORT_FORMATS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              variant="secondary"
+              onClick={exportImage}
+              disabled={!state.isImageSetupDone || exporting}
+            >
+              {exporting ? "Exporting…" : "Download"}
+            </Button>
+          </div>
           {!currentUser.paid && (
             <p className="text-xs text-muted-foreground">
-              {Math.max(0, 2 - currentUser.images_generated)} free generations left
+              {Math.max(0, 2 - currentUser.images_generated)} free generations
+              left
+              {currentUser.id === "guest"
+                ? " · Sign in to sync your account"
+                : ""}
             </p>
           )}
         </div>
         <div className="min-w-0">
-          {state.mode === "text-behind" && (
-            <TextBehindPanel userId={currentUser.id} />
-          )}
-          {state.mode === "pop-out" && <PopOutPanel />}
-          {state.mode === "poster" && <PosterPanel />}
+          <TextBehindPanel userId={currentUser.id} />
         </div>
       </div>
 
@@ -240,16 +231,46 @@ function StudioWorkspace({
   );
 }
 
+function DisabledToolNotice({ tool }: { tool: string }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+      <p className="ff-display text-2xl">{tool} is not part of the MVP launch</p>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Fayframe currently ships Text Behind Image only. Other creative tools
+        stay in the codebase for a later release.
+      </p>
+      <Button asChild>
+        <Link href="/studio">Open Text Behind editor</Link>
+      </Button>
+    </div>
+  );
+}
+
 function StudioGate() {
+  const searchParams = useSearchParams();
+  const modeParam = searchParams.get("mode");
   const { user } = useUser();
   const { session } = useSessionContext();
   const supabaseClient = useSupabaseClient();
   const [currentUser, setCurrentUser] = useState<Profile | undefined>(
-    isLocalEditor ? localUser : undefined
+    isLocalEditor ? localUser : guestUser
   );
+  const [showAuth, setShowAuth] = useState(false);
 
   useEffect(() => {
-    if (isLocalEditor || !user?.id) return;
+    if (modeParam === "pop-out" && !isFeatureEnabled("popOut")) return;
+    if (modeParam === "poster" && !isFeatureEnabled("posterStudio")) return;
+  }, [modeParam]);
+
+  useEffect(() => {
+    if (isLocalEditor) {
+      setCurrentUser(localUser);
+      return;
+    }
+    if (!user?.id) {
+      setCurrentUser(guestUser);
+      return;
+    }
     const load = async () => {
       const { data } = await supabaseClient
         .from("profiles")
@@ -260,11 +281,28 @@ function StudioGate() {
     load();
   }, [user, supabaseClient]);
 
-  const canUse =
-    isLocalEditor || Boolean(user && session?.user && currentUser);
+  if (modeParam === "pop-out" && !FEATURES.popOut) {
+    return <DisabledToolNotice tool="Pop-Out Studio" />;
+  }
+  if (modeParam === "poster" && !FEATURES.posterStudio) {
+    return <DisabledToolNotice tool="Poster Studio" />;
+  }
 
-  if (!canUse || !currentUser) {
-    return <Authenticate />;
+  if (showAuth && !isLocalEditor && !(user && session?.user)) {
+    return (
+      <div className="relative">
+        <Authenticate />
+        <div className="fixed bottom-6 left-0 right-0 flex justify-center">
+          <Button variant="secondary" onClick={() => setShowAuth(false)}>
+            Continue as guest
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <div className="p-10 text-sm">Loading editor…</div>;
   }
 
   return (
@@ -275,10 +313,21 @@ function StudioGate() {
           userEmail={user?.user_metadata?.email}
         />
       </Suspense>
+      {!isLocalEditor && currentUser.id === "guest" && (
+        <div className="fixed bottom-4 right-4 z-30">
+          <Button size="sm" variant="outline" onClick={() => setShowAuth(true)}>
+            Sign in with Google
+          </Button>
+        </div>
+      )}
     </SceneProvider>
   );
 }
 
 export default function StudioPage() {
-  return <StudioGate />;
+  return (
+    <Suspense fallback={<div className="p-10 text-sm">Loading studio…</div>}>
+      <StudioGate />
+    </Suspense>
+  );
 }

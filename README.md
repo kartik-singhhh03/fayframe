@@ -1,12 +1,10 @@
 # Fayframe
 
-**Make your photos break the frame.**
+**Make your photos stand out. Literally.**
 
-Fayframe is a creative photo studio built on the working Text Behind Image foundation:
+Fayframe is a **Text Behind Image** editor: upload a photo, separate the subject on-device, place editable typography behind it, and export.
 
-1. **Pop-Out Studio** — Polaroid, phone, paper, magazine breakouts  
-2. **Text Behind** — typography behind the subject cutout  
-3. **Poster Studio** — sports, birthday, fashion, social, YouTube templates  
+MVP feature flags live in `lib/config/features.ts` — Pop-Out and Poster remain in the codebase but are **disabled** for the public product surface.
 
 ## Local development
 
@@ -18,18 +16,26 @@ npm run dev
 ```
 
 - Landing: http://localhost:3000  
-- Studio: http://localhost:3000/studio  
+- Editor: http://localhost:3000/studio  
 - Pricing: http://localhost:3000/pricing  
 
-Set `NEXT_PUBLIC_LOCAL_EDITOR=true` to bypass auth for local editor testing.
+Set `NEXT_PUBLIC_LOCAL_EDITOR=true` to bypass auth for local editor testing.  
+Without that flag, guests can still open the editor; Google sign-in is optional for the first creation.
 
 ## Billing
 
-Dodo Payments (test mode first). See `.env.example` and `docs/FAYFRAME_PHASE0.md`.
+Dodo Payments (test mode first). See `.env.example` and docs under `docs/`.
 
 Stripe routes remain temporarily until Dodo checkout + webhooks are verified in your account.
+
+## Docs
+
+- `docs/TEXT_BEHIND_MVP_SCOPE.md`
+- `docs/TEXT_BEHIND_LAUNCH_CHECKLIST.md`
+- `docs/REGRESSION_CHECKLIST.md`
+- `docs/LICENSING_STATUS.md`
 
 ## Licence notice
 
 Upstream code is AGPL-3.0 and uses AGPL `@imgly/background-removal`.  
-Commercial proprietary release is **not cleared** until licence obligations are resolved.
+Commercial proprietary release is **not cleared** until licence obligations are resolved. See `docs/LICENSING_STATUS.md`.

@@ -3,14 +3,11 @@
 import Image from "next/image";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useScene } from "@/lib/editor/scene-context";
-import { POSTER_TEMPLATES } from "@/constants/templates";
-import PopOutPreview from "@/components/studio/popout-preview";
 import type { TextSet } from "@/lib/editor/types";
 
 function TextLayerPreview({ textSet }: { textSet: TextSet }) {
   if (textSet.visible === false) return null;
-  const z =
-    (textSet.depth || "behind") === "front" ? 5 : 2;
+  const z = (textSet.depth || "behind") === "front" ? 5 : 2;
   return (
     <div
       style={{
@@ -59,13 +56,7 @@ export default function CanvasPreview() {
     removedBgImageUrl,
     isImageSetupDone,
     textSets,
-    mode,
-    posterTemplateId,
   } = state;
-
-  const poster =
-    POSTER_TEMPLATES.find((t) => t.id === posterTemplateId) ||
-    POSTER_TEMPLATES[0];
 
   if (!selectedImage) {
     return (
@@ -95,71 +86,38 @@ export default function CanvasPreview() {
         </div>
       )}
 
-      {mode === "pop-out" && isImageSetupDone ? (
-        <PopOutPreview />
-      ) : (
-        <div className="relative min-h-[400px] w-full p-4">
-          {mode === "poster" && poster && (
-            <div
-              className="pointer-events-none absolute inset-4 z-0 rounded-lg"
-              style={{
-                background: `linear-gradient(165deg, ${poster.background}, #050505)`,
-              }}
-            />
-          )}
+      <div className="relative min-h-[400px] w-full p-4">
+        {isImageSetupDone && (
+          <Image
+            src={selectedImage}
+            alt="Original"
+            fill
+            className="object-contain"
+            unoptimized
+          />
+        )}
 
-          {isImageSetupDone && (
-            <Image
-              src={selectedImage}
-              alt="Original"
-              fill
-              className="object-contain"
-              unoptimized
-            />
-          )}
+        {isImageSetupDone &&
+          behind.map((textSet) => (
+            <TextLayerPreview key={textSet.id} textSet={textSet} />
+          ))}
 
-          {isImageSetupDone &&
-            mode === "text-behind" &&
-            behind.map((textSet) => (
-              <TextLayerPreview key={textSet.id} textSet={textSet} />
-            ))}
+        {removedBgImageUrl && isImageSetupDone && (
+          <Image
+            src={removedBgImageUrl}
+            alt="Subject cutout"
+            fill
+            className="object-contain"
+            style={{ zIndex: 4 }}
+            unoptimized
+          />
+        )}
 
-          {mode === "poster" && poster && isImageSetupDone && (
-            <div className="pointer-events-none absolute inset-x-6 bottom-8 z-[3] text-center">
-              <div
-                className="mx-auto mb-3 h-[3px] w-24"
-                style={{ background: poster.accent }}
-              />
-              <p
-                className="ff-display text-4xl font-bold md:text-6xl"
-                style={{ color: poster.accent }}
-              >
-                {poster.headline}
-              </p>
-              <p className="mt-1 text-sm tracking-[0.25em] text-white/80">
-                {poster.subhead}
-              </p>
-            </div>
-          )}
-
-          {removedBgImageUrl && isImageSetupDone && (
-            <Image
-              src={removedBgImageUrl}
-              alt="Subject cutout"
-              fill
-              className="object-contain"
-              style={{ zIndex: 4 }}
-              unoptimized
-            />
-          )}
-
-          {isImageSetupDone &&
-            mode === "text-behind" &&
-            front.map((textSet) => (
-              <TextLayerPreview key={textSet.id} textSet={textSet} />
-            ))}
-        </div>
-      )}
+        {isImageSetupDone &&
+          front.map((textSet) => (
+            <TextLayerPreview key={textSet.id} textSet={textSet} />
+          ))}
+      </div>
     </div>
   );
 }

@@ -57,7 +57,7 @@ export function TextBehindPanel({ userId }: { userId: string }) {
         <h2 className="text-lg font-semibold">Text Behind</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Upload a photo, pick a style, then edit typography that sits behind
-          your subject. Pop-Out and Poster stay under More tools.
+          your subject.
         </p>
       </div>
 

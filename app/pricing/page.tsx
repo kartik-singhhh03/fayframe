@@ -51,10 +51,11 @@ export default function PricingPage() {
       <SiteHeader />
       <section className="ff-section">
         <p className="ff-kicker">Pricing</p>
-        <h1 className="text-4xl md:text-6xl">Simple plans. Serious frames.</h1>
+        <h1 className="text-4xl md:text-6xl">Simple plans for Text Behind.</h1>
         <p className="mt-4 max-w-2xl text-muted-foreground">
-          Free includes limited exports. Pro unlocks every studio, template pack,
-          and watermark-free downloads. Billing runs through Dodo Payments.
+          Free includes basic Text Behind Image with limited generations. Pro
+          unlocks premium styles, advanced typography effects, and HD exports.
+          Billing runs through Dodo Payments.
         </p>
 
         <div className="ff-pricing-grid">
@@ -63,8 +64,9 @@ export default function PricingPage() {
             <p className="mt-2 text-4xl font-semibold">₹0</p>
             <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
               <li>2 free generations</li>
-              <li>Text Behind basics</li>
-              <li>Sample templates</li>
+              <li>Basic Text Behind Image</li>
+              <li>Free fonts & core style presets</li>
+              <li>Standard PNG / JPEG / WebP export</li>
             </ul>
             <Button asChild className="mt-8" variant="outline">
               <Link href="/studio">Start free</Link>

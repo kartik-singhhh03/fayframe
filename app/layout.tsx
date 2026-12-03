@@ -22,9 +22,16 @@ const body = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Fayframe — Make your photos break the frame",
+  title: "Fayframe — Text behind image editor | Make your photos stand out",
   description:
-    "Pop-out studio, text behind subject, and poster templates — a creative photo studio for social-ready designs.",
+    "Put text behind a photo in seconds. Upload a picture, customize typography behind the subject, and export professional designs. Text behind image, text behind person, typography photo editor.",
+  keywords: [
+    "text behind image",
+    "text behind photo",
+    "text behind person",
+    "add text behind a picture",
+    "typography photo editor",
+  ],
 };
 
 export default function RootLayout({
