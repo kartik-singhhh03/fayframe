@@ -1,155 +1,106 @@
 "use client";
 
-import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { useScene } from "@/lib/editor/scene-context";
-import { POP_OUT_TEMPLATES } from "@/lib/editor/popout-templates";
+import { composePopOutDetailed } from "@/lib/editor/popout-compose";
+import type { HeldSuitability } from "@/lib/editor/scenes/polaroid";
 
 /**
- * Preview mirrors popout-compose math in CSS:
- * original photo clipped to the window; cutout uses the same object-contain
- * box (with lift) and can overlap the top border / space above the card.
+ * Live preview uses the exact same Canvas scene-graph pipeline as export.
  */
 export default function PopOutPreview() {
   const { state } = useScene();
-  const { selectedImage, removedBgImageUrl, isImageSetupDone, popOutPreset } =
-    state;
-  const config = POP_OUT_TEMPLATES[popOutPreset];
+  const {
+    selectedImage,
+    removedBgImageUrl,
+    isImageSetupDone,
+    popOutPreset,
+    polaroidVariant,
+    popOutControls,
+  } = state;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [rendering, setRendering] = useState(false);
+  const [heldInfo, setHeldInfo] = useState<HeldSuitability | null>(null);
+
+  useEffect(() => {
+    if (
+      !selectedImage ||
+      !removedBgImageUrl ||
+      !isImageSetupDone ||
+      !canvasRef.current
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const run = async () => {
+      setRendering(true);
+      try {
+        const result = await composePopOutDetailed({
+          canvas: canvasRef.current!,
+          originalSrc: selectedImage,
+          cutoutSrc: removedBgImageUrl,
+          preset: popOutPreset,
+          polaroidVariant,
+          controls: popOutControls,
+          mimeType: "image/png",
+        });
+        if (!cancelled) {
+          setPreviewUrl(result.dataUrl);
+          setHeldInfo(
+            polaroidVariant === "held" ? result.heldSuitability || null : null
+          );
+        }
+      } catch (err) {
+        console.error("Pop-out preview render failed", err);
+      } finally {
+        if (!cancelled) setRendering(false);
+      }
+    };
+
+    const handle = window.setTimeout(run, 40);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [
+    selectedImage,
+    removedBgImageUrl,
+    isImageSetupDone,
+    popOutPreset,
+    polaroidVariant,
+    popOutControls,
+  ]);
 
   if (!selectedImage || !isImageSetupDone) return null;
 
-  const shortRatio = config.cardShortSideRatio * 100;
-  const cardWidth = `${Math.min(shortRatio, 72)}%`;
-  const aspect = config.cardAspect;
-  const topInset = `${config.windowInset.top * 100}%`;
-  const rightInset = `${config.windowInset.right * 100}%`;
-  const bottomInset = `${config.windowInset.bottom * 100}%`;
-  const leftInset = `${config.windowInset.left * 100}%`;
-  const lift = `${config.subjectLift * 100}%`;
-
   return (
-    <div
-      className="relative flex min-h-[420px] w-full items-center justify-center overflow-hidden rounded-xl"
-      style={{
-        background: `linear-gradient(160deg, ${config.stageBackground}, #050505)`,
-      }}
-    >
-      {/* Contact shadow */}
-      <div
-        className="pointer-events-none absolute left-1/2 z-[1]"
-        style={{
-          width: "46%",
-          height: "3.5%",
-          bottom: "14%",
-          transform: "translateX(-50%)",
-          background: config.contactShadow.color,
-          filter: "blur(14px)",
-          borderRadius: "50%",
-        }}
-      />
-
-      <div
-        className="relative z-[2]"
-        style={{
-          width: cardWidth,
-          aspectRatio: `${aspect}`,
-          transform: `rotate(${config.rotationDeg}deg)`,
-          transformOrigin: "center center",
-        }}
-      >
-        {/* Drop shadow */}
-        <div
-          className="absolute inset-0 -z-10"
-          style={{
-            background: config.frameColor,
-            borderRadius: `${config.cornerRadius * 100}%`,
-            boxShadow: `${config.shadow.offsetX}px ${config.shadow.offsetY}px ${config.shadow.blur}px ${config.shadow.color}`,
-          }}
-        />
-
-        {/* Frame */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: config.frameColor,
-            borderRadius: `${Math.max(config.cornerRadius * 40, 4)}px`,
-          }}
-        />
-
-        {/* Photo window — original clipped */}
-        <div
-          className="absolute overflow-hidden"
-          style={{
-            top: topInset,
-            right: rightInset,
-            bottom: bottomInset,
-            left: leftInset,
-          }}
-        >
-          <div
-            className="absolute inset-x-0"
-            style={{
-              top: `-${lift}`,
-              bottom: 0,
-            }}
-          >
-            <Image
-              src={selectedImage}
-              alt="Framed photo"
-              fill
-              className="object-contain"
-              unoptimized
-            />
-          </div>
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(0,0,0,0.1), transparent 35%, rgba(0,0,0,0.14))",
-            }}
-          />
+    <div className="relative flex min-h-[420px] w-full flex-col items-center justify-center overflow-hidden rounded-xl bg-[#12110f]">
+      <canvas ref={canvasRef} className="hidden" />
+      {heldInfo && !heldInfo.suitable && (
+        <div className="absolute left-3 right-3 top-3 z-10 rounded-lg border border-amber-500/40 bg-amber-950/80 px-3 py-2 text-xs text-amber-100">
+          <p className="font-medium">Held scene blocked for this photo</p>
+          <p className="mt-1 opacity-90">{heldInfo.reason}</p>
         </div>
-
-        {/*
-          Cutout layer: same contain box as the photo (with lift).
-          Clip excludes left/right/bottom frame borders so the subject
-          only breaks over the top edge.
-        */}
-        {removedBgImageUrl && (
-          <div
-            className="pointer-events-none absolute inset-0 overflow-visible"
-            style={{
-              // Allow overflow above the card; hide left/right/bottom frame borders.
-              clipPath: `inset(-48% ${config.windowInset.right * 100}% ${config.windowInset.bottom * 100}% ${config.windowInset.left * 100}%)`,
-            }}
-          >
-            <div
-              className="absolute"
-              style={{
-                top: topInset,
-                right: rightInset,
-                bottom: bottomInset,
-                left: leftInset,
-              }}
-            >
-              <div
-                className="absolute inset-x-0"
-                style={{
-                  top: `-${lift}`,
-                  bottom: 0,
-                }}
-              >
-                <Image
-                  src={removedBgImageUrl}
-                  alt="Pop-out subject"
-                  fill
-                  className="object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.35)]"
-                  unoptimized
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
+      {previewUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={previewUrl}
+          alt="Pop-out preview"
+          className="max-h-[70vh] w-full object-contain"
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {rendering ? "Rendering scene…" : "Preparing preview…"}
+        </p>
+      )}
+      {rendering && previewUrl && (
+        <span className="absolute bottom-3 right-3 rounded-md bg-black/50 px-2 py-1 text-[10px] uppercase tracking-wider text-white/80">
+          Updating
+        </span>
+      )}
     </div>
   );
 }

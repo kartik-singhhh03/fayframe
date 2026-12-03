@@ -1,0 +1,36 @@
+{
+  "checkpoint": "4e021c9",
+  "note": "Polaroid scene-graph exists as uncommitted work on top of 4e021c9",
+  "sourcePhoto": "docs/visual-qa/fixtures/unsplash-michael-dam-portrait.jpg",
+  "license": "Unsplash License — see fixtures/SOURCE_LICENSE.txt",
+  "photographer": "Michael Dam",
+  "scenes": {
+    "floating": {
+      "preview": "floating-preview.png",
+      "export": "floating-export.png",
+      "ui": "floating-ui.png",
+      "previewBytes": 6473122,
+      "exportBytes": 6481490,
+      "caption": "Polaroid QA · Floating",
+      "previewEqualsExport": false
+    },
+    "portrait": {
+      "preview": "portrait-preview.png",
+      "export": "portrait-export.png",
+      "ui": "portrait-ui.png",
+      "previewBytes": 5915418,
+      "exportBytes": 5912255,
+      "caption": "Polaroid QA · Portrait",
+      "previewEqualsExport": false
+    },
+    "held": {
+      "preview": "held-preview.png",
+      "export": "held-export.png",
+      "ui": "held-ui.png",
+      "previewBytes": 4656368,
+      "exportBytes": 4656368,
+      "caption": "Polaroid QA · Held",
+      "previewEqualsExport": true
+    }
+  }
+}

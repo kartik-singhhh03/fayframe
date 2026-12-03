@@ -11,20 +11,29 @@ import React, {
 import { removeBackground } from "@imgly/background-removal";
 import {
   createDefaultTextSet,
+  DEFAULT_POP_OUT_CONTROLS,
+  type PopOutControls,
   type PopOutPreset,
   type SceneState,
   type StudioMode,
   type TextSet,
 } from "./types";
+import {
+  mergePolaroidControls,
+  type PolaroidVariant,
+} from "./scenes/polaroid";
 
 type SceneAction =
   | { type: "SET_MODE"; mode: StudioMode }
   | { type: "SET_POPOUT"; preset: PopOutPreset }
+  | { type: "SET_POLAROID_VARIANT"; variant: PolaroidVariant }
+  | { type: "SET_POPOUT_CONTROLS"; controls: Partial<PopOutControls> }
   | { type: "SET_POSTER"; templateId: string | null }
   | { type: "SET_ORIGINAL"; url: string }
   | { type: "SET_CUTOUT"; url: string }
   | { type: "SET_SETUP_DONE"; done: boolean }
   | { type: "SET_TEXT_SETS"; textSets: TextSet[] }
+  | { type: "SET_PRESET"; presetId: string | null }
   | { type: "RESET_IMAGE" }
   | { type: "HYDRATE"; state: SceneState };
 
@@ -35,7 +44,10 @@ const initialState: SceneState = {
   textSets: [],
   mode: "text-behind",
   popOutPreset: "polaroid",
+  polaroidVariant: "floating",
+  popOutControls: mergePolaroidControls("floating"),
   posterTemplateId: null,
+  activePresetId: null,
 };
 
 function reducer(state: SceneState, action: SceneAction): SceneState {
@@ -44,7 +56,6 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
       return {
         ...state,
         mode: action.mode,
-        // Keep existing cutout; seed a poster template only when needed.
         posterTemplateId:
           action.mode === "poster" && !state.posterTemplateId
             ? "sports-fire"
@@ -52,6 +63,25 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
       };
     case "SET_POPOUT":
       return { ...state, popOutPreset: action.preset };
+    case "SET_POLAROID_VARIANT": {
+      const controls = mergePolaroidControls(
+        action.variant,
+        state.popOutControls.caption
+          ? { caption: state.popOutControls.caption }
+          : undefined
+      );
+      return {
+        ...state,
+        popOutPreset: "polaroid",
+        polaroidVariant: action.variant,
+        popOutControls: controls,
+      };
+    }
+    case "SET_POPOUT_CONTROLS":
+      return {
+        ...state,
+        popOutControls: { ...state.popOutControls, ...action.controls },
+      };
     case "SET_POSTER":
       return { ...state, posterTemplateId: action.templateId };
     case "SET_ORIGINAL":
@@ -67,6 +97,8 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
       return { ...state, isImageSetupDone: action.done };
     case "SET_TEXT_SETS":
       return { ...state, textSets: action.textSets };
+    case "SET_PRESET":
+      return { ...state, activePresetId: action.presetId };
     case "RESET_IMAGE":
       return {
         ...state,
@@ -75,7 +107,17 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
         isImageSetupDone: false,
       };
     case "HYDRATE":
-      return action.state;
+      return {
+        ...action.state,
+        polaroidVariant: action.state.polaroidVariant || "floating",
+        popOutControls:
+          action.state.popOutControls || { ...DEFAULT_POP_OUT_CONTROLS },
+        activePresetId: action.state.activePresetId ?? null,
+        textSets: (action.state.textSets || []).map((t) => ({
+          ...createDefaultTextSet(t.id),
+          ...t,
+        })),
+      };
     default:
       return state;
   }
@@ -88,7 +130,10 @@ interface SceneContextValue {
   canRedo: boolean;
   setMode: (mode: StudioMode) => void;
   setPopOutPreset: (preset: PopOutPreset) => void;
+  setPolaroidVariant: (variant: PolaroidVariant) => void;
+  updatePopOutControls: (controls: Partial<PopOutControls>) => void;
   setPosterTemplate: (id: string | null) => void;
+  applyTextBehindPreset: (presetId: string, textSets: TextSet[]) => void;
   processFile: (file: File) => Promise<void>;
   addTextSet: () => void;
   updateTextSet: (id: number, attribute: string, value: unknown) => void;
@@ -120,9 +165,30 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: "SET_POPOUT", preset });
   }, []);
 
+  const setPolaroidVariant = useCallback((variant: PolaroidVariant) => {
+    dispatch({ type: "SET_POLAROID_VARIANT", variant });
+  }, []);
+
+  const updatePopOutControls = useCallback(
+    (controls: Partial<PopOutControls>) => {
+      dispatch({ type: "SET_POPOUT_CONTROLS", controls });
+    },
+    []
+  );
+
   const setPosterTemplate = useCallback((id: string | null) => {
     dispatch({ type: "SET_POSTER", templateId: id });
   }, []);
+
+  const applyTextBehindPreset = useCallback(
+    (presetId: string, textSets: TextSet[]) => {
+      pushHistory(state);
+      dispatch({ type: "SET_MODE", mode: "text-behind" });
+      dispatch({ type: "SET_TEXT_SETS", textSets });
+      dispatch({ type: "SET_PRESET", presetId });
+    },
+    [pushHistory, state]
+  );
 
   const processFile = useCallback(
     async (file: File) => {
@@ -137,7 +203,10 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "SET_CUTOUT", url: cutoutUrl });
         dispatch({ type: "SET_SETUP_DONE", done: true });
         if (state.textSets.length === 0) {
-          dispatch({ type: "SET_TEXT_SETS", textSets: [createDefaultTextSet(1)] });
+          dispatch({
+            type: "SET_TEXT_SETS",
+            textSets: [createDefaultTextSet(1)],
+          });
         }
       } finally {
         setIsProcessing(false);
@@ -157,6 +226,8 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
 
   const updateTextSet = useCallback(
     (id: number, attribute: string, value: unknown) => {
+      const target = state.textSets.find((set) => set.id === id);
+      if (target?.locked && attribute !== "locked") return;
       pushHistory(state);
       dispatch({
         type: "SET_TEXT_SETS",
@@ -218,7 +289,10 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       canRedo: futureRef.current.length > 0,
       setMode,
       setPopOutPreset,
+      setPolaroidVariant,
+      updatePopOutControls,
       setPosterTemplate,
+      applyTextBehindPreset,
       processFile,
       addTextSet,
       updateTextSet,
@@ -233,7 +307,10 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       isProcessing,
       setMode,
       setPopOutPreset,
+      setPolaroidVariant,
+      updatePopOutControls,
       setPosterTemplate,
+      applyTextBehindPreset,
       processFile,
       addTextSet,
       updateTextSet,
@@ -245,7 +322,9 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return <SceneContext.Provider value={value}>{children}</SceneContext.Provider>;
+  return (
+    <SceneContext.Provider value={value}>{children}</SceneContext.Provider>
+  );
 }
 
 export function useScene() {

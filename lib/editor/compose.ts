@@ -5,7 +5,7 @@ export interface ComposeOptions {
   backgroundSrc: string;
   foregroundSrc: string | null;
   textSets: TextSet[];
-  /** Extra draw pass after text, before foreground (frames, posters). */
+  /** Extra draw pass after text-behind, before foreground (frames, posters). */
   drawMidground?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
   /** Extra draw pass after foreground (stickers, overlays). */
   drawOverlay?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
@@ -21,52 +21,134 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function drawTextSets(
+function wrapLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const paragraphs = text.split("\n");
+  const lines: string[] = [];
+  for (const paragraph of paragraphs) {
+    if (!paragraph.trim()) {
+      lines.push("");
+      continue;
+    }
+    const words = paragraph.split(/\s+/);
+    let current = words[0] || "";
+    for (let i = 1; i < words.length; i++) {
+      const test = `${current} ${words[i]}`;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+  }
+  return lines.length ? lines : [""];
+}
+
+function drawTextBlock(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
-  textSets: TextSet[]
+  textSet: TextSet
 ) {
-  textSets.forEach((textSet) => {
-    ctx.save();
-    ctx.font = `${textSet.fontWeight} ${textSet.fontSize * 3}px ${textSet.fontFamily}`;
-    ctx.fillStyle = textSet.color;
-    ctx.globalAlpha = textSet.opacity;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
-      `${textSet.letterSpacing}px`;
+  if (textSet.visible === false) return;
 
-    const x = (canvas.width * (textSet.left + 50)) / 100;
-    const y = (canvas.height * (50 - textSet.top)) / 100;
-    ctx.translate(x, y);
+  ctx.save();
+  const fontSizePx = textSet.fontSize * 3;
+  ctx.font = `${textSet.fontWeight} ${fontSizePx}px ${textSet.fontFamily}`;
+  ctx.fillStyle = textSet.color;
+  ctx.globalAlpha = textSet.opacity;
+  ctx.textAlign = textSet.textAlign || "center";
+  ctx.textBaseline = "middle";
+  (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
+    `${textSet.letterSpacing}px`;
 
-    const tiltXRad = (-textSet.tiltX * Math.PI) / 180;
-    const tiltYRad = (-textSet.tiltY * Math.PI) / 180;
-    ctx.transform(Math.cos(tiltYRad), 0, 0, Math.cos(tiltXRad), 0, 0);
-    ctx.rotate((textSet.rotation * Math.PI) / 180);
+  if (textSet.shadowSize > 0) {
+    ctx.shadowColor = textSet.shadowColor;
+    ctx.shadowBlur = textSet.shadowSize * 2;
+    ctx.shadowOffsetX = textSet.shadowSize * 0.35;
+    ctx.shadowOffsetY = textSet.shadowSize * 0.55;
+  }
+
+  const x = (canvas.width * (textSet.left + 50)) / 100;
+  const y = (canvas.height * (50 - textSet.top)) / 100;
+  ctx.translate(x, y);
+
+  const tiltXRad = (-textSet.tiltX * Math.PI) / 180;
+  const tiltYRad = (-textSet.tiltY * Math.PI) / 180;
+  ctx.transform(Math.cos(tiltYRad), 0, 0, Math.cos(tiltXRad), 0, 0);
+  ctx.rotate((textSet.rotation * Math.PI) / 180);
+
+  const maxWidth = canvas.width * 0.92;
+  const lines = wrapLines(ctx, textSet.text, maxWidth);
+  const lineHeight = fontSizePx * (textSet.lineHeight || 1.05);
+  const blockHeight = lineHeight * lines.length;
+  let startY = -blockHeight / 2 + lineHeight / 2;
+
+  lines.forEach((line) => {
+    if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
+      ctx.lineWidth = textSet.strokeWidth * 2;
+      ctx.strokeStyle = textSet.strokeColor;
+      ctx.lineJoin = "round";
+      if (textSet.letterSpacing === 0) {
+        ctx.strokeText(line, 0, startY);
+      }
+    }
 
     if (textSet.letterSpacing === 0) {
-      ctx.fillText(textSet.text, 0, 0);
+      ctx.fillText(line, 0, startY);
     } else {
-      const chars = textSet.text.split("");
+      const chars = line.split("");
       const totalWidth = chars.reduce((width, char, i) => {
         const charWidth = ctx.measureText(char).width;
-        return width + charWidth + (i < chars.length - 1 ? textSet.letterSpacing : 0);
+        return (
+          width +
+          charWidth +
+          (i < chars.length - 1 ? textSet.letterSpacing : 0)
+        );
       }, 0);
-      let currentX = -totalWidth / 2;
+      let currentX =
+        textSet.textAlign === "left"
+          ? 0
+          : textSet.textAlign === "right"
+            ? -totalWidth
+            : -totalWidth / 2;
       chars.forEach((char) => {
         const charWidth = ctx.measureText(char).width;
-        ctx.fillText(char, currentX + charWidth / 2, 0);
+        const drawX = currentX + charWidth / 2;
+        if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
+          ctx.lineWidth = textSet.strokeWidth * 2;
+          ctx.strokeStyle = textSet.strokeColor;
+          ctx.lineJoin = "round";
+          ctx.strokeText(char, drawX, startY);
+        }
+        ctx.fillText(char, drawX, startY);
         currentX += charWidth + textSet.letterSpacing;
       });
     }
-    ctx.restore();
+    startY += lineHeight;
   });
+
+  ctx.restore();
+}
+
+function drawTextSets(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  textSets: TextSet[],
+  depth: "behind" | "front"
+) {
+  textSets
+    .filter((t) => (t.depth || "behind") === depth)
+    .forEach((textSet) => drawTextBlock(ctx, canvas, textSet));
 }
 
 /**
- * Preserves the original Text Behind composition order:
- * background → (optional midground) → text → foreground cutout → (optional overlay)
+ * Text Behind composition order:
+ * background → behind text → (optional midground) → foreground cutout → front text → overlay
  */
 export async function composeScene(options: ComposeOptions): Promise<string> {
   const { canvas, backgroundSrc, foregroundSrc, textSets, drawMidground, drawOverlay } =
@@ -79,16 +161,18 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
   canvas.height = bgImg.height;
   ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
 
+  drawTextSets(ctx, canvas, textSets, "behind");
+
   if (drawMidground) {
     drawMidground(ctx, canvas.width, canvas.height);
   }
-
-  drawTextSets(ctx, canvas, textSets);
 
   if (foregroundSrc) {
     const fg = await loadImage(foregroundSrc);
     ctx.drawImage(fg, 0, 0, canvas.width, canvas.height);
   }
+
+  drawTextSets(ctx, canvas, textSets, "front");
 
   if (drawOverlay) {
     drawOverlay(ctx, canvas.width, canvas.height);

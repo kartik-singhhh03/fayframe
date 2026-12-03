@@ -22,6 +22,10 @@ import { composePopOut } from "@/lib/editor/popout-compose";
 import { composePoster } from "@/lib/editor/poster-compose";
 import type { StudioMode } from "@/lib/editor/types";
 import { POSTER_TEMPLATES } from "@/constants/templates";
+import {
+  TEXT_BEHIND_PRESETS,
+  presetToTextSets,
+} from "@/constants/text-behind-presets";
 
 const isLocalEditor = process.env.NEXT_PUBLIC_LOCAL_EDITOR === "true";
 
@@ -35,11 +39,17 @@ const localUser: Profile = {
   subscription_id: "",
 };
 
-const MODES: { id: StudioMode; label: string }[] = [
-  { id: "text-behind", label: "Text Behind" },
+const PRIMARY_MODE = {
+  id: "text-behind" as StudioMode,
+  label: "Text Behind",
+};
+
+const SECONDARY_MODES: { id: StudioMode; label: string }[] = [
   { id: "pop-out", label: "Pop-Out" },
   { id: "poster", label: "Poster" },
 ];
+
+const ALL_MODES = [PRIMARY_MODE, ...SECONDARY_MODES];
 
 function StudioWorkspace({
   currentUser,
@@ -61,14 +71,26 @@ function StudioWorkspace({
     canUndo,
     canRedo,
     isProcessing,
+    applyTextBehindPreset,
   } = useScene();
 
+  const modeParam = searchParams.get("mode");
+  const presetParam = searchParams.get("preset");
+
   useEffect(() => {
-    const mode = searchParams.get("mode") as StudioMode | null;
-    if (mode && MODES.some((m) => m.id === mode)) {
+    const mode = modeParam as StudioMode | null;
+    if (mode && ALL_MODES.some((m) => m.id === mode)) {
       setMode(mode);
     }
-  }, [searchParams, setMode]);
+  }, [modeParam, setMode]);
+
+  useEffect(() => {
+    if (!presetParam) return;
+    const preset = TEXT_BEHIND_PRESETS.find((p) => p.id === presetParam);
+    if (!preset) return;
+    setMode("text-behind");
+    applyTextBehindPreset(preset.id, presetToTextSets(preset));
+  }, [presetParam, setMode, applyTextBehindPreset]);
 
   const handleUpload = () => {
     if (currentUser.paid || currentUser.images_generated < 2 || isLocalEditor) {
@@ -96,6 +118,9 @@ function StudioWorkspace({
         originalSrc: state.selectedImage,
         cutoutSrc: state.removedBgImageUrl,
         preset: state.popOutPreset,
+        polaroidVariant: state.polaroidVariant,
+        controls: state.popOutControls,
+        mimeType: "image/png",
       });
     } else if (state.mode === "poster") {
       const poster =
@@ -129,13 +154,24 @@ function StudioWorkspace({
             Fayframe
           </Link>
           <div className="ff-mode-tabs">
-            {MODES.map((mode) => (
+            <button
+              type="button"
+              className="ff-mode-tab"
+              data-active={state.mode === PRIMARY_MODE.id}
+              data-primary="true"
+              onClick={() => setMode(PRIMARY_MODE.id)}
+            >
+              {PRIMARY_MODE.label}
+            </button>
+            {SECONDARY_MODES.map((mode) => (
               <button
                 key={mode.id}
                 type="button"
                 className="ff-mode-tab"
                 data-active={state.mode === mode.id}
+                data-primary="false"
                 onClick={() => setMode(mode.id)}
+                title="Secondary tool"
               >
                 {mode.label}
               </button>
@@ -173,7 +209,7 @@ function StudioWorkspace({
         </div>
       </header>
 
-      <div className="grid flex-1 gap-6 p-5 md:grid-cols-2 md:px-8">
+      <div className="grid flex-1 gap-6 p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] md:px-8">
         <div className="space-y-4">
           <canvas ref={canvasRef} className="hidden" />
           <CanvasPreview />
@@ -183,7 +219,7 @@ function StudioWorkspace({
             </p>
           )}
         </div>
-        <div>
+        <div className="min-w-0">
           {state.mode === "text-behind" && (
             <TextBehindPanel userId={currentUser.id} />
           )}

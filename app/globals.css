@@ -204,4 +204,54 @@
   .ff-canvas-wrap {
     @apply relative min-h-[360px] w-full overflow-hidden rounded-xl border border-border bg-muted/40;
   }
+
+  .ff-demo-card {
+    @apply flex flex-col gap-2;
+  }
+
+  .ff-demo-card-result .ff-demo-label {
+    color: var(--ff-ember);
+  }
+
+  .ff-demo-label {
+    @apply text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground;
+  }
+
+  .ff-demo-frame {
+    @apply relative aspect-[3/4] overflow-hidden rounded-2xl border border-border bg-[#12110f];
+  }
+
+  .ff-demo-result {
+    isolation: isolate;
+  }
+
+  .ff-demo-type {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    font-family: var(--font-ff-display), system-ui, sans-serif;
+    font-size: clamp(3.5rem, 12vw, 6.5rem);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #fff;
+    text-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .ff-demo-result img:last-of-type {
+    z-index: 2;
+  }
+
+  .ff-mode-tab[data-primary="false"] {
+    opacity: 0.72;
+  }
+
+  .ff-mode-tab[data-primary="false"][data-active="true"] {
+    opacity: 1;
+  }
 }

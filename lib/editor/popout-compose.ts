@@ -1,27 +1,85 @@
-import type { PopOutPreset } from "./types";
+import type { PopOutControls, PopOutPreset } from "./types";
 import { containFit, roundRectPath } from "./geometry";
 import { resolvePopOutLayout } from "./popout-templates";
+import { loadImage, renderSceneGraph } from "./scene-graph/render";
+import {
+  analyzeSubjectBounds,
+  buildPolaroidScene,
+  evaluateHeldSuitability,
+  type PolaroidVariant,
+} from "./scenes/polaroid";
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
-  });
+export type ExportMime = "image/png" | "image/jpeg" | "image/webp";
+
+export interface ComposePopOutResult {
+  dataUrl: string;
+  heldSuitability?: ReturnType<typeof evaluateHeldSuitability>;
 }
 
 /**
- * Professional pop-out composition:
- * 1) Stage background
- * 2) Contact + drop shadows
- * 3) Frame card
- * 4) Original photo clipped to the frame window (aligned contain-fit)
- * 5) Cutout with the SAME fit, clipped so it may cover the top border and
- *    extend above the card — never paint over left/right/bottom borders
+ * Professional pop-out composition.
+ * Polaroid uses the shared scene-graph pipeline (preview === export).
  */
 export async function composePopOut(options: {
+  canvas: HTMLCanvasElement;
+  originalSrc: string;
+  cutoutSrc: string;
+  preset: PopOutPreset;
+  polaroidVariant?: PolaroidVariant;
+  controls?: PopOutControls;
+  mimeType?: ExportMime;
+  quality?: number;
+}): Promise<string> {
+  const result = await composePopOutDetailed(options);
+  return result.dataUrl;
+}
+
+export async function composePopOutDetailed(options: {
+  canvas: HTMLCanvasElement;
+  originalSrc: string;
+  cutoutSrc: string;
+  preset: PopOutPreset;
+  polaroidVariant?: PolaroidVariant;
+  controls?: PopOutControls;
+  mimeType?: ExportMime;
+  quality?: number;
+}): Promise<ComposePopOutResult> {
+  if (options.preset === "polaroid" && options.controls) {
+    const original = await loadImage(options.originalSrc);
+    const cutout = await loadImage(options.cutoutSrc);
+    const width = original.naturalWidth || original.width;
+    const height = original.naturalHeight || original.height;
+    const subjectBounds = analyzeSubjectBounds(cutout);
+    const variant = options.polaroidVariant || "floating";
+    const heldSuitability =
+      variant === "held" ? evaluateHeldSuitability(subjectBounds) : undefined;
+
+    const graph = buildPolaroidScene({
+      width,
+      height,
+      variant,
+      controls: options.controls,
+      subjectBounds,
+      imageWidth: width,
+      imageHeight: height,
+    });
+
+    const dataUrl = renderSceneGraph(
+      options.canvas,
+      graph,
+      { original, cutout },
+      {
+        mimeType: options.mimeType || "image/png",
+        quality: options.quality,
+      }
+    );
+    return { dataUrl, heldSuitability };
+  }
+
+  return { dataUrl: await composeLegacyPopOut(options) };
+}
+
+async function composeLegacyPopOut(options: {
   canvas: HTMLCanvasElement;
   originalSrc: string;
   cutoutSrc: string;
@@ -30,7 +88,6 @@ export async function composePopOut(options: {
   const original = await loadImage(options.originalSrc);
   const cutout = await loadImage(options.cutoutSrc);
 
-  // Export canvas matches source photo resolution for HD output.
   const canvasW = original.naturalWidth || original.width;
   const canvasH = original.naturalHeight || original.height;
   options.canvas.width = canvasW;
@@ -46,7 +103,6 @@ export async function composePopOut(options: {
   const { card, window, config, rotationDeg, cornerRadiusPx, subjectLiftPx } =
     layout;
 
-  // Stage
   const gradient = ctx.createLinearGradient(0, 0, canvasW, canvasH);
   gradient.addColorStop(0, config.stageBackground);
   gradient.addColorStop(1, "#050505");
@@ -61,7 +117,6 @@ export async function composePopOut(options: {
   ctx.rotate((rotationDeg * Math.PI) / 180);
   ctx.translate(-cx, -cy);
 
-  // Contact shadow (soft ellipse under card)
   ctx.save();
   ctx.fillStyle = config.contactShadow.color;
   ctx.beginPath();
@@ -77,7 +132,6 @@ export async function composePopOut(options: {
   ctx.fill();
   ctx.restore();
 
-  // Drop shadow
   ctx.save();
   ctx.shadowColor = config.shadow.color;
   ctx.shadowBlur = config.shadow.blur * (canvasW / 1000);
@@ -88,12 +142,10 @@ export async function composePopOut(options: {
   ctx.fill();
   ctx.restore();
 
-  // Frame body (crisp, no shadow)
   roundRectPath(ctx, card.x, card.y, card.w, card.h, cornerRadiusPx);
   ctx.fillStyle = config.frameColor;
   ctx.fill();
 
-  // Photo fit — lifted slightly so the subject sits ready to break the top edge
   const fitBox = {
     x: window.x,
     y: window.y - subjectLiftPx,
@@ -102,7 +154,6 @@ export async function composePopOut(options: {
   };
   const fit = containFit(original.width, original.height, fitBox);
 
-  // Original clipped to window
   ctx.save();
   ctx.beginPath();
   ctx.rect(window.x, window.y, window.w, window.h);
@@ -110,34 +161,16 @@ export async function composePopOut(options: {
   ctx.drawImage(original, fit.x, fit.y, fit.w, fit.h);
   ctx.restore();
 
-  // Subtle inner window shade
   ctx.save();
   ctx.beginPath();
-  ctx.rect(window.x, window.y, window.w, window.h);
-  ctx.clip();
-  const shade = ctx.createLinearGradient(window.x, window.y, window.x, window.y + window.h);
-  shade.addColorStop(0, "rgba(0,0,0,0.08)");
-  shade.addColorStop(0.35, "rgba(0,0,0,0)");
-  shade.addColorStop(1, "rgba(0,0,0,0.12)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(window.x, window.y, window.w, window.h);
-  ctx.restore();
-
-  // Cutout: same fit; allow paint in window + above card / over top border only
-  ctx.save();
-  ctx.beginPath();
-  // Full canvas, then subtract left/right/bottom border bands of the card
   ctx.rect(0, 0, canvasW, canvasH);
-  // Punch out left border
   ctx.rect(card.x, window.y, window.x - card.x, card.y + card.h - window.y);
-  // Punch out right border
   ctx.rect(
     window.x + window.w,
     window.y,
     card.x + card.w - (window.x + window.w),
     card.y + card.h - window.y
   );
-  // Punch out bottom border
   ctx.rect(
     card.x,
     window.y + window.h,
@@ -145,22 +178,10 @@ export async function composePopOut(options: {
     card.y + card.h - (window.y + window.h)
   );
   ctx.clip("evenodd");
-
   ctx.drawImage(cutout, fit.x, fit.y, fit.w, fit.h);
-
-  // Soft contact shadow where subject meets the top border
-  const edgeY = card.y;
-  const edgeGrad = ctx.createLinearGradient(0, edgeY - 8, 0, edgeY + 18);
-  edgeGrad.addColorStop(0, "rgba(0,0,0,0)");
-  edgeGrad.addColorStop(0.45, "rgba(0,0,0,0.18)");
-  edgeGrad.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.globalCompositeOperation = "source-atop";
-  ctx.fillStyle = edgeGrad;
-  ctx.fillRect(fit.x, edgeY - 10, fit.w, 28);
-  ctx.globalCompositeOperation = "source-over";
   ctx.restore();
 
-  ctx.restore(); // end rotation
+  ctx.restore();
 
   return options.canvas.toDataURL("image/png");
 }

@@ -1,0 +1,12 @@
+﻿Source photograph for Polaroid visual QA
+========================================
+File: unsplash-michael-dam-portrait.jpg
+Photographer: Michael Dam
+Unsplash photo ID: photo-1494790108377-be9c29b29330
+URL: https://unsplash.com/photos/woman-in-black-crew-neck-shirt-smiling-iEEBWgY_6lA
+License: Unsplash License (https://unsplash.com/license)
+  Free to use for commercial and noncommercial purposes.
+  No permission required from Unsplash or the photographer.
+  Model/publicity rights remain the user's responsibility for advertising uses.
+Usage in Fayframe: internal visual QA fixture only; not redistributed as a product asset.
+Downloaded: 2026-11-30

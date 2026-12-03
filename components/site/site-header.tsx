@@ -15,9 +15,10 @@ export default function SiteHeader() {
         Fayframe
       </Link>
       <nav className="ff-nav">
-        <Link href="/#studios">Studios</Link>
+        <Link href="/#how">How it works</Link>
+        <Link href="/#styles">Styles</Link>
         <Link href="/pricing">Pricing</Link>
-        <Link href="/studio">Open studio</Link>
+        <Link href="/studio">Editor</Link>
       </nav>
       <div className="ff-header-actions">
         <ModeToggle />
@@ -27,7 +28,7 @@ export default function SiteHeader() {
           </Button>
         ) : (
           <Button asChild size="sm" variant="secondary">
-            <Link href="/studio">Sign in</Link>
+            <Link href="/studio">Open editor</Link>
           </Button>
         )}
       </div>

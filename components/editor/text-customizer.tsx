@@ -12,25 +12,10 @@ import {
 } from "@/components/ui/accordion"
 import { Move, Text, Bold, RotateCw, Palette, LightbulbIcon, CaseSensitive, TypeOutline, ArrowLeftRight, ArrowUpDown, AlignHorizontalSpaceAround, LockIcon } from 'lucide-react';
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
+import type { TextSet } from "@/lib/editor/types";
 
 interface TextCustomizerProps {
-    textSet: {
-        id: number;
-        text: string;
-        fontFamily: string;
-        top: number;
-        left: number;
-        color: string;
-        fontSize: number;
-        fontWeight: number;
-        opacity: number;
-        rotation: number;
-        shadowColor: string;
-        shadowSize: number;
-        tiltX: number;
-        tiltY: number;
-        letterSpacing: number;
-    };
+    textSet: TextSet;
     handleAttributeChange: (id: number, attribute: string, value: any) => void;
     removeTextSet: (id: number) => void;
     duplicateTextSet: (textSet: any) => void;
@@ -365,6 +350,63 @@ const TextCustomizer: React.FC<TextCustomizerProps> = ({ textSet, handleAttribut
                         disabled={!isPaidUser}
                         premiumFeature={!isPaidUser}
                     />
+                </div>
+
+                <div className="mt-4 grid gap-3 rounded-xl border border-border p-3">
+                    <label className="grid gap-1 text-sm">
+                        <span className="text-muted-foreground">Depth</span>
+                        <select
+                            className="rounded-md border border-border bg-background px-2 py-1.5"
+                            value={textSet.depth || "behind"}
+                            onChange={(e) =>
+                                handleAttributeChange(textSet.id, "depth", e.target.value)
+                            }
+                        >
+                            <option value="behind">Behind subject</option>
+                            <option value="front">In front of subject</option>
+                        </select>
+                    </label>
+                    <SliderField
+                        attribute="strokeWidth"
+                        label="Outline width"
+                        min={0}
+                        max={12}
+                        step={1}
+                        currentValue={textSet.strokeWidth || 0}
+                        handleAttributeChange={(attribute, value) =>
+                            handleAttributeChange(textSet.id, attribute, value)
+                        }
+                    />
+                    <ColorPicker
+                        attribute="strokeColor"
+                        label="Outline colour"
+                        currentColor={textSet.strokeColor || "#000000"}
+                        handleAttributeChange={(attribute, value) =>
+                            handleAttributeChange(textSet.id, attribute, value)
+                        }
+                    />
+                    <div className="flex flex-wrap gap-3 text-sm">
+                        <label className="flex items-center gap-2">
+                            <input
+                                type="checkbox"
+                                checked={textSet.visible !== false}
+                                onChange={(e) =>
+                                    handleAttributeChange(textSet.id, "visible", e.target.checked)
+                                }
+                            />
+                            Visible
+                        </label>
+                        <label className="flex items-center gap-2">
+                            <input
+                                type="checkbox"
+                                checked={!!textSet.locked}
+                                onChange={(e) =>
+                                    handleAttributeChange(textSet.id, "locked", e.target.checked)
+                                }
+                            />
+                            Lock
+                        </label>
+                    </div>
                 </div>
 
                 <div className="flex flex-row gap-2 my-8">
