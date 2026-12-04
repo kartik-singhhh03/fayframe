@@ -1,0 +1,54 @@
+# Vercel environment setup
+
+Never commit real secrets. Copy names from `.env.example`.
+
+## Scopes
+
+| Scope | Use |
+| --- | --- |
+| Development | Local `.env.local` |
+| Preview | Vercel Preview URLs · Dodo **sandbox** · non-prod Supabase |
+| Production | Custom domain · prod Supabase · live Dodo only after clearance |
+
+## Variable groups
+
+### Public (`NEXT_PUBLIC_*`)
+- `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_APP_URL` — canonical origin per environment (no localhost in Production)
+- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_ADSENSE_CLIENT` (optional)
+- `NEXT_PUBLIC_LOCAL_EDITOR` — **false** in Preview/Production
+- `NEXT_PUBLIC_PRESENCE_DEMO` — never set in Production
+
+### Server-only Supabase
+- `SUPABASE_SERVICE_ROLE_KEY` (or `sb_secret_…`)
+- `DATABASE_URL` / `DIRECT_URL` — migration tooling / ops only; prefer not exposing to all serverless routes
+
+### Dodo Pro
+- `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`
+- `DODO_PAYMENTS_ENVIRONMENT` = `test_mode` on Preview
+- `DODO_PRODUCT_ID_PRO_MONTHLY` / `DODO_PRODUCT_ID_PRO_YEARLY`
+- `DODO_LIVE_CHECKOUT_ENABLED` = `false` until clearance
+
+### Dodo Sponsorship (separate product IDs)
+- `DODO_SPONSOR_PRODUCT_ID`, `DODO_SPONSOR_LIVE_ENABLED=false`
+- `SPONSOR_ADMIN_EMAILS`, storage bucket names
+- Optional `RESEND_API_KEY`, `SPONSOR_MAIL_FROM`
+
+### Cron / security
+- `CRON_SECRET` — Bearer token for `/api/cron/sponsor-expiry`
+
+## OAuth / redirects
+
+For each environment URL, add to Supabase Auth redirect allowlist and Google OAuth:
+
+- `{APP_URL}/auth/callback` (or your configured Supabase callback)
+- Site URL matching that environment
+
+Preview deployments need either a wildcard pattern Supabase supports or a fixed staging domain.
+
+## Checklist
+
+- [ ] Preview and Production secrets are different
+- [ ] Live Dodo gates remain false until approved
+- [ ] No Production secret is pasted into Preview
+- [ ] `NEXT_PUBLIC_APP_URL` matches the deployment host

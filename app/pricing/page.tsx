@@ -100,10 +100,10 @@ export default function PricingPage() {
                 <li key={feature}>{feature}</li>
               ))}
             </ul>
-            <Button asChild className="mt-8" variant="outline">
-              <Link href="/studio">Start Text Behind free</Link>
+            <Button asChild className="mt-8 min-h-12" variant="outline">
+              <Link href="/studio">Start free</Link>
             </Button>
-            <Button asChild className="mt-2" variant="ghost">
+            <Button asChild className="mt-2 min-h-12" variant="ghost">
               <Link href="/remove-background">Remove Background</Link>
             </Button>
           </div>
@@ -143,14 +143,16 @@ export default function PricingPage() {
                   ))}
                 </ul>
                 <Button
-                  className="mt-8"
+                  className="mt-8 min-h-12"
                   disabled={loadingPlan === plan.key}
                   onClick={() => startCheckout(plan.key)}
                 >
-                  {loadingPlan === plan.key
-                    ? "Redirecting…"
-                    : "Upgrade with Dodo"}
+                  {loadingPlan === plan.key ? "Redirecting…" : "Get Pro"}
                 </Button>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Recurring Dodo subscription. Live checkout stays gated until
+                  provider clearance (`DODO_LIVE_CHECKOUT_ENABLED`).
+                </p>
               </div>
             );
           })}

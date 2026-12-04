@@ -27,10 +27,11 @@ function ComparisonFrame({
           src="/demos/portrait-olive.jpg"
           alt={
             mode === "before"
-              ? "Original olive-outfit portrait before typography"
+              ? "Original portrait before typography"
               : ""
           }
           fill
+          unoptimized
           className="object-cover object-[center_20%]"
           sizes="(max-width: 768px) 90vw, 420px"
           priority={mode === "before"}
@@ -44,6 +45,7 @@ function ComparisonFrame({
               src="/demos/portrait-olive-cutout.png"
               alt="Portrait with CREATE typography behind the subject"
               fill
+              unoptimized
               className="object-cover object-[center_20%]"
               sizes="(max-width: 768px) 90vw, 420px"
               priority

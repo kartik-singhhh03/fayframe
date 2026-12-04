@@ -1,10 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import SiteHeader from "@/components/site/site-header";
 import HeroVisual from "@/components/site/hero-visual";
+import LiveActivity from "@/components/site/live-activity";
 import TextBehindShowcase from "@/components/site/text-behind-showcase";
+import {
+  TrueDepthShowcase,
+  RemoveBgShowcase,
+} from "@/components/site/product-showcases";
+import PricingTeaser from "@/components/site/pricing-teaser";
 import BrandSignature from "@/components/site/brand-signature";
 import { Button } from "@/components/ui/button";
 import AdSenseSlot from "@/components/ads/adsense-slot";
@@ -60,6 +65,9 @@ export default function LandingPage() {
 
       {/* Hero — two-column editorial composition */}
       <section className="ff-hero">
+        <div className="ff-live-activity-wrap">
+          <LiveActivity />
+        </div>
         <div className="ff-hero-grid">
           <div className="ff-hero-copy-col">
             <p className="ff-kicker">Two creative tools · one calm studio</p>
@@ -92,10 +100,13 @@ export default function LandingPage() {
                 <Link href="/remove-background">Remove Background</Link>
               </Button>
             </div>
+            <p className="ff-hero-pro-link">
+              <Link href="/pricing">Explore Pro →</Link>
+            </p>
             <div className="ff-hero-benefits">
+              <span className="ff-hero-benefit">Free basic tools</span>
               <span className="ff-hero-benefit">Typography behind subject</span>
               <span className="ff-hero-benefit">On-device cutouts</span>
-              <span className="ff-hero-benefit">Phone-friendly studio</span>
             </div>
           </div>
 
@@ -108,133 +119,12 @@ export default function LandingPage() {
       {/* Compact Text Behind before/after showcase */}
       <TextBehindShowcase />
 
-      {/* Sponsors — above Typography depth section */}
+      {/* Sponsors — independent of image showcases */}
       <SponsorGridClient />
 
-      {/* Text Behind visual section */}
-      <section className="ff-section border-t border-border">
-        <p className="ff-kicker">Text Behind Image</p>
-        <h2 className="text-3xl md:text-5xl">Typography that sits in true depth.</h2>
-        <p className="mt-3 max-w-2xl text-muted-foreground">
-          The subject overlaps your type because the cutout is layered on top —
-          not a flat sticker effect.
-        </p>
-        <div className="mt-10 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="ff-demo-card ff-demo-card-result">
-            <p className="ff-demo-label">Finished composition</p>
-            <div className="ff-demo-frame ff-demo-result min-h-[280px] md:aspect-[4/5]">
-              <Image
-                src="/demos/portrait-olive.jpg"
-                alt=""
-                fill
-                className="object-cover"
-                sizes="(max-width: 1024px) 100vw, 55vw"
-                loading="lazy"
-              />
-              <p className="ff-demo-type !text-[clamp(2.5rem,10vw,5rem)]" aria-hidden>
-                DEPTH
-              </p>
-              <Image
-                src="/demos/portrait-olive-cutout.png"
-                alt="Text behind image example with subject overlapping typography"
-                fill
-                className="object-cover"
-                sizes="(max-width: 1024px) 100vw, 55vw"
-                loading="lazy"
-              />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-2xl border border-border bg-surface-sage p-5">
-              <h3 className="font-semibold text-forest">Portrait & creators</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Channel art, thumbnails, and personal branding with stacked type
-                behind the face.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border bg-surface p-5">
-              <h3 className="font-semibold text-forest">Fashion & editorial</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Mastheads and issue titles that stay editable after the preset
-                loads.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border bg-surface-warm p-5 sm:col-span-2 lg:col-span-1">
-              <h3 className="font-semibold text-forest">Product & campaigns</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Put a product shot in front of bold headlines for launch creatives.
-              </p>
-              <Button asChild variant="secondary" className="mt-4 min-h-11">
-                <Link href="/studio">Start Text Behind</Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Remove BG visual section */}
-      <section className="ff-section border-t border-border">
-        <p className="ff-kicker">Remove Background</p>
-        <h2 className="text-3xl md:text-5xl">Transparent cutouts you can trust.</h2>
-        <p className="mt-3 max-w-2xl text-muted-foreground">
-          Preview on a neutral checkerboard, compare before and after, then
-          export PNG or WebP with alpha intact.
-        </p>
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
-          <div className="ff-demo-card">
-            <p className="ff-demo-label">Original</p>
-            <div className="ff-demo-frame">
-              <Image
-                src="/demos/portrait-olive.jpg"
-                alt="Original photo before background removal"
-                fill
-                className="object-cover"
-                sizes="(max-width: 768px) 100vw, 45vw"
-                loading="lazy"
-              />
-            </div>
-          </div>
-          <div className="ff-demo-card">
-            <p className="ff-demo-label">Transparent result</p>
-            <div
-              className="ff-demo-frame"
-              style={{
-                backgroundImage:
-                  "linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%)",
-                backgroundSize: "16px 16px",
-                backgroundPosition: "0 0,0 8px,8px -8px,-8px 0",
-                backgroundColor: "#fff",
-              }}
-            >
-              <Image
-                src="/demos/portrait-olive-cutout.png"
-                alt="Transparent PNG cutout on checkerboard preview"
-                fill
-                className="object-contain p-4"
-                sizes="(max-width: 768px) 100vw, 45vw"
-                loading="lazy"
-              />
-            </div>
-          </div>
-        </div>
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          {[
-            "Product photography",
-            "Portrait cutouts",
-            "Objects & props",
-          ].map((label) => (
-            <div
-              key={label}
-              className="rounded-xl border border-border bg-surface px-4 py-3 text-sm font-medium text-forest"
-            >
-              {label}
-            </div>
-          ))}
-        </div>
-        <Button asChild className="mt-6 min-h-12 rounded-full px-8">
-          <Link href="/remove-background">Open background remover</Link>
-        </Button>
-      </section>
+      <TrueDepthShowcase />
+      <RemoveBgShowcase />
+      <PricingTeaser />
 
       {/* Choose your tool */}
       <section className="ff-section border-t border-border">
@@ -332,33 +222,6 @@ export default function LandingPage() {
               </div>
             </Link>
           ))}
-        </div>
-      </section>
-
-      {/* Pricing teaser */}
-      <section id="pricing-teaser" className="ff-section border-t border-border">
-        <p className="ff-kicker">Free versus Pro</p>
-        <h2 className="text-3xl md:text-5xl">Start free. Go Pro when you need more.</h2>
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
-          <div className="rounded-2xl border border-border p-6">
-            <h3 className="text-xl font-semibold">Free</h3>
-            <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-              <li>Text Behind Image core editor</li>
-              <li>Remove Background + transparent preview</li>
-              <li>Core presets & standard export</li>
-            </ul>
-          </div>
-          <div className="rounded-2xl border border-forest p-6">
-            <h3 className="text-xl font-semibold">Pro</h3>
-            <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-              <li>Advanced mask refinement</li>
-              <li>Premium styles & HD / PDF export</li>
-              <li>Customer portal billing via Dodo</li>
-            </ul>
-            <Button asChild className="mt-6 min-h-11 w-full rounded-full sm:w-auto">
-              <Link href="/pricing">See plans</Link>
-            </Button>
-          </div>
         </div>
       </section>
 

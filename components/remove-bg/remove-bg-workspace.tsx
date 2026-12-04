@@ -51,12 +51,11 @@ const TABS: { id: MobileTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export default function RemoveBgWorkspace({
-  isPro: _isPro = false,
+  isPro = false,
 }: {
   /** Reserved for future Pro-only remove-bg tools; basic refine is free. */
   isPro?: boolean;
 }) {
-  void _isPro;
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [cutoutUrl, setCutoutUrl] = useState<string | null>(null);
   const [refinedUrl, setRefinedUrl] = useState<string | null>(null);
@@ -319,6 +318,17 @@ export default function RemoveBgWorkspace({
 
   return (
     <div className="space-y-5">
+      {!isPro && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-sage px-4 py-3">
+          <p className="text-sm text-forest">
+            Basic cutouts are free. Pro unlocks HD export and advanced tools.
+          </p>
+          <Button asChild variant="outline" className="min-h-11 rounded-full">
+            <Link href="/pricing">Get Pro</Link>
+          </Button>
+        </div>
+      )}
+
       {!originalUrl && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ToolSwitcher />

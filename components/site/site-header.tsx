@@ -10,8 +10,8 @@ import ToolSwitcher from "@/components/site/tool-switcher";
 const LINKS = [
   { href: "/studio", label: "Text Behind Image" },
   { href: "/remove-background", label: "Remove Background" },
+  { href: "/pricing", label: "Get Pro" },
   { href: "/advertise", label: "Advertise" },
-  { href: "/pricing", label: "Pricing" },
   { href: "/how-to-use-text-behind-image", label: "How to use" },
 ] as const;
 
@@ -53,19 +53,31 @@ export default function SiteHeader() {
           <nav className="ff-nav" aria-label="Primary">
             <Link href="/studio">Text Behind</Link>
             <Link href="/remove-background">Remove BG</Link>
-            <Link href="/pricing">Pricing</Link>
+            <Link href="/pricing">Get Pro</Link>
           </nav>
           <div className="ff-header-actions">
+            <Button
+              asChild
+              size="sm"
+              className="ff-header-cta min-h-11 hidden sm:inline-flex"
+            >
+              <Link href="/pricing">Get Pro</Link>
+            </Button>
             {user ? (
-              <Button asChild size="sm" className="ff-header-cta min-h-11">
+              <Button
+                asChild
+                size="sm"
+                variant="secondary"
+                className="ff-header-cta min-h-11"
+              >
                 <Link href="/account">Account</Link>
               </Button>
             ) : (
               <Button
                 asChild
                 size="sm"
-                variant="secondary"
-                className="ff-header-cta hidden min-h-11 sm:inline-flex"
+                variant="outline"
+                className="ff-header-cta hidden min-h-11 md:inline-flex"
               >
                 <Link href="/studio">Open editor</Link>
               </Button>

@@ -17,14 +17,22 @@ Quality report: docs/launch-qa/HERO_CUTOUT_QUALITY_REPORT.md
 Subject: adult woman in cream ribbed knit, gold hoops.
 No ML runs when visitors load the homepage.
 
-Studio / section demos (separate)
----------------------------------
+Studio / section demos
+----------------------
 Files:
-  - portrait-source.jpg / portrait-cutout.png  (original red turtleneck)
-  - portrait-olive.jpg / portrait-olive-cutout.png  (garment recolored to #A3AA86 offline)
+  - portrait-source.jpg / portrait-cutout.png  (clean Unsplash portrait)
+  - portrait-olive.jpg / portrait-olive-cutout.png
+    Currently identical clean copies of the source/cutout.
+
+Why no olive garment tint in marketing demos:
+  Automated clothing recolor previously contaminated face/neck skin
+  with a horizontal green band. Homepage demos must stay photographically
+  honest. Optional experimental recolor:
+    node scripts/recolor-portrait-olive.mjs --attempt-olive
+  (aborts to clean assets if face/garment QA fails).
 
 Photographer: Michael Dam
 Unsplash License — https://unsplash.com/license
 Unsplash photo: woman-in-black-crew-neck-shirt-smiling-iEEBWgY_6lA
 
-Olive recolor: scripts/recolor-portrait-olive.mjs (face/lips preserved; garment only).
+Pinterest "Save" badges are browser-extension overlays — not rendered by Fayframe.

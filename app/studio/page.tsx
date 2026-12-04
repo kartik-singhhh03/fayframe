@@ -277,7 +277,7 @@ function StudioWorkspace({
               ? "Plan"
               : currentUser.id === "guest"
                 ? "Sign in"
-                : "Upgrade"}
+                : "Get Pro"}
           </Button>
         </div>
       </header>
