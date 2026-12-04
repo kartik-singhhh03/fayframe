@@ -82,10 +82,8 @@ Captured locally against production build:
 
 ## 11–13. Git / Preview
 
-Filled after push:
-
-- **Commit:** _(see push)_
-- **Branch push:** `origin/fayframe/text-behind-mvp`
+- **Commit:** `2be1be3` — `feat: launch premium animated sponsor showcase`
+- **Branch push:** `origin/fayframe/text-behind-mvp` (non-force)
 - **Preview:** Vercel Preview from branch — verify homepage `#sponsors` before Production promote.
 
 ## 14. Production promotion
