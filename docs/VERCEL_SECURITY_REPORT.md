@@ -8,9 +8,9 @@
 - **Status:** PASS (applied via `apply-migrations.mjs`)
 
 ### `public.sponsor_public_active`
-- **Issue:** Advisor flagged definer-style view risk.
-- **Fix:** Recreated with `security_invoker = true`; anon granted **column-limited** SELECT on marketing fields only + row policy for `application_status = 'active'`.
-- **Status:** PASS (verify in Supabase Advisor after refresh)
+- **Issue:** Advisor flagged definer-style view risk; anon read failed without join-column grant.
+- **Fix:** `security_invoker=true` (ALTER VIEW); anon column allowlist including `slot_id` join key; SELECT-only view grants; tightened public RLS (active + non-expired + slot ownership); revoked anon slot writes. Details in `docs/SECURITY_AUDIT.md`.
+- **Status:** PASS (real anon-key tests + acceptance probe)
 
 ## Controls in place
 

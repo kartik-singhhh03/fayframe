@@ -14,7 +14,7 @@
 | Portrait demos clean | PASS | No green-face assets |
 | Security migrations | PASS | RLS + sponsor view hardening applied |
 | Health endpoint | PASS | `/api/health` |
-| Cron expiry route | PASS | Auth via `CRON_SECRET` |
+| Cron housekeeping | PASS | Daily Hobby `/api/cron/housekeeping` via `CRON_SECRET`; holds/visibility use DB time |
 | Env example / docs | PASS | |
 | Next.js supported LTS | **BLOCKED** | On 14.2.8; upgrade to 15/16 required for long-term support |
 | Vercel Preview deploy | **NOT TESTED** | Requires authenticated Vercel project promote |

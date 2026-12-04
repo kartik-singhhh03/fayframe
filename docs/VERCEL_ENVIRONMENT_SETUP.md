@@ -35,7 +35,7 @@ Never commit real secrets. Copy names from `.env.example`.
 - Optional `RESEND_API_KEY`, `SPONSOR_MAIL_FROM`
 
 ### Cron / security
-- `CRON_SECRET` — Bearer token for `/api/cron/sponsor-expiry`
+- `CRON_SECRET` — Bearer token for `/api/cron/housekeeping` (daily Hobby cron)
 
 ### Storage
 - `SPONSOR_STORAGE_BUCKET_PRIVATE=sponsor-logos-private`

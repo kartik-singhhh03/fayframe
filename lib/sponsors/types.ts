@@ -51,8 +51,14 @@ export const SPONSOR_STATUS_TRANSITIONS: Record<
   SponsorApplicationStatus[]
 > = {
   draft: ["held", "cancelled"],
-  held: ["checkout_pending", "cancelled", "draft"],
-  checkout_pending: ["payment_pending", "pending_review", "cancelled", "held"],
+  held: ["checkout_pending", "cancelled", "draft", "slot_conflict_refund", "pending_review"],
+  checkout_pending: [
+    "payment_pending",
+    "pending_review",
+    "cancelled",
+    "held",
+    "slot_conflict_refund",
+  ],
   payment_pending: ["pending_review", "payment_failed", "cancelled", "slot_conflict_refund"],
   pending_review: [
     "active",
@@ -65,10 +71,11 @@ export const SPONSOR_STATUS_TRANSITIONS: Record<
   cancel_at_period_end: ["expired", "active", "cancelled"],
   rejected_refund_pending: ["rejected_refunded", "cancelled"],
   rejected_refunded: [],
-  expired: [],
-  payment_failed: ["pending_review", "cancelled", "payment_pending"],
+  expired: ["slot_conflict_refund", "pending_review"],
+  payment_failed: ["pending_review", "cancelled", "payment_pending", "slot_conflict_refund"],
   slot_conflict_refund: ["rejected_refunded", "cancelled"],
-  cancelled: [],
+  // Late Dodo settlement after hold release may reclaim inventory or refund
+  cancelled: ["slot_conflict_refund", "pending_review"],
 };
 
 export function canTransitionSponsorStatus(

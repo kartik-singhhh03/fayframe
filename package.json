@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node scripts/smoke-billing.mjs && node scripts/seo-smoke.mjs && node scripts/test-mask-refinement.mjs && node scripts/test-sponsorship.mjs && node scripts/test-presence.mjs",
+    "test": "node scripts/smoke-billing.mjs && node scripts/seo-smoke.mjs && node scripts/test-mask-refinement.mjs && node scripts/test-sponsorship.mjs && node scripts/test-presence.mjs && node scripts/test-hobby-cron.mjs && node scripts/test-sponsor-public-anon.mjs",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit"
   },

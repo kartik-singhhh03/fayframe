@@ -14,7 +14,7 @@
 | Build | `next build` |
 | Output | Default Next.js (no static export) |
 | Region | `iad1` (adjust to match Supabase region) |
-| Cron | `/api/cron/sponsor-expiry` hourly |
+| Cron | `/api/cron/housekeeping` daily (`0 4 * * *`, Hobby-safe) |
 
 ## Runtime compatibility
 
@@ -35,7 +35,7 @@
 | `/api/presence/*` | Presence | Public + bot filter | no-store |
 | `/api/billing/*` | Pro checkout/webhook | Session / signature | no-store |
 | `/api/sponsors/*` | Sponsor ops | Mixed | no-store |
-| `/api/cron/sponsor-expiry` | Cron | `CRON_SECRET` | no-store |
+| `/api/cron/housekeeping` | Cron (daily) | `CRON_SECRET` | no-store |
 
 ML segmentation is **not** executed in serverless functions.
 

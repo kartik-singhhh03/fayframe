@@ -90,19 +90,28 @@ export async function handleSponsorWebhookEvent(input: {
     case "subscription.active":
     case "subscription.renewed":
     case "subscription.updated": {
-      // Late payment after hold expired / slot reassigned
+      // Late payment after hold expired / slot reassigned — DB-time ownership check
       if (app.slot_id) {
+        await db.rpc("sponsor_release_expired_holds");
         const { data: slot } = await db
           .from("sponsor_slots")
           .select("*")
           .eq("id", app.slot_id)
           .maybeSingle();
-        if (
-          slot &&
-          slot.current_application_id &&
-          slot.current_application_id !== applicationId &&
-          ["active", "pending_review", "held"].includes(slot.status)
-        ) {
+        const nowMs = Date.now();
+        const heldByOther =
+          Boolean(slot?.current_application_id) &&
+          slot!.current_application_id !== applicationId;
+        const holdStillValid =
+          slot?.status === "held" &&
+          Boolean(slot.held_until) &&
+          Date.parse(String(slot.held_until)) > nowMs;
+        const ownedByOther =
+          heldByOther &&
+          (["active", "pending_review", "paused"].includes(String(slot?.status)) ||
+            holdStillValid);
+
+        if (ownedByOther) {
           await transitionApplication(applicationId, "slot_conflict_refund");
           await refundAndCancelConflict({
             applicationId,
@@ -145,20 +154,29 @@ export async function handleSponsorWebhookEvent(input: {
       }
 
       if (
-        ["held", "checkout_pending", "payment_pending", "payment_failed"].includes(
-          app.application_status
-        )
+        [
+          "held",
+          "checkout_pending",
+          "payment_pending",
+          "payment_failed",
+          "cancelled",
+        ].includes(app.application_status)
       ) {
         await transitionApplication(applicationId, "pending_review");
-        await db
-          .from("sponsor_slots")
-          .update({
-            status: "pending_review",
-            current_application_id: applicationId,
-            held_until: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", app.slot_id);
+        if (app.slot_id) {
+          await db
+            .from("sponsor_slots")
+            .update({
+              status: "pending_review",
+              current_application_id: applicationId,
+              held_until: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", app.slot_id)
+            .or(
+              `current_application_id.is.null,current_application_id.eq.${applicationId},status.eq.available`
+            );
+        }
 
         // Rotate guest token so status link in email is valid without plaintext at rest.
         const rawToken = generateSponsorAccessToken();
@@ -275,15 +293,66 @@ async function refundAndCancelConflict(input: {
   subscriptionId: string;
   email: string;
 }) {
+  const db = serviceDb();
   const client = getDodoClient();
+
+  // Idempotent refund claim — retries must not create duplicate refunds
+  let shouldCreateRefund = Boolean(input.paymentId);
+  if (input.paymentId) {
+    const { data: existing } = await db
+      .from("sponsor_payments")
+      .select("id,refund_status")
+      .eq("dodo_payment_id", input.paymentId)
+      .maybeSingle();
+
+    if (
+      existing?.refund_status === "succeeded" ||
+      existing?.refund_status === "pending" ||
+      existing?.refund_status === "processing"
+    ) {
+      shouldCreateRefund = false;
+    } else {
+      await db.from("sponsor_payments").upsert(
+        {
+          application_id: input.applicationId,
+          dodo_payment_id: input.paymentId,
+          payment_status: "succeeded",
+          refund_status: "pending",
+        },
+        { onConflict: "dodo_payment_id" }
+      );
+    }
+  }
+
   try {
-    if (input.paymentId && typeof (client as unknown as { refunds?: { create: Function } }).refunds?.create === "function") {
-      await (client as unknown as { refunds: { create: (a: object) => Promise<unknown> } }).refunds.create({
+    if (
+      shouldCreateRefund &&
+      input.paymentId &&
+      typeof (client as unknown as { refunds?: { create: Function } }).refunds
+        ?.create === "function"
+    ) {
+      await (
+        client as unknown as {
+          refunds: { create: (a: object) => Promise<unknown> };
+        }
+      ).refunds.create({
         payment_id: input.paymentId,
       });
+      await db
+        .from("sponsor_payments")
+        .update({ refund_status: "processing" })
+        .eq("dodo_payment_id", input.paymentId)
+        .eq("refund_status", "pending");
     }
   } catch (e) {
     console.error("slot conflict refund failed", e);
+    if (input.paymentId) {
+      await db
+        .from("sponsor_payments")
+        .update({ refund_status: "failed" })
+        .eq("dodo_payment_id", input.paymentId)
+        .in("refund_status", ["pending", "processing"]);
+    }
     const admins = adminNotifyEmails();
     if (admins.length) {
       await sendSponsorMail({
@@ -313,6 +382,14 @@ async function refundAndCancelConflict(input: {
     applicationId: input.applicationId,
     reason: "Payment arrived after slot reassigned",
   });
+  const admins = adminNotifyEmails();
+  if (admins.length) {
+    await sendSponsorMail({
+      to: admins,
+      subject: "Sponsor slot conflict — refund initiated",
+      text: `Application ${input.applicationId} paid after the slot was taken. Ad will not publish; refund/cancel initiated.`,
+    });
+  }
   await sendSponsorMail({
     to: input.email,
     subject: "Fayframe sponsorship — slot no longer available",

@@ -10,6 +10,7 @@ import type {
   SponsorCreative,
   SponsorPlacement,
   SponsorSlotPublic,
+  SponsorSlotStatus,
 } from "@/lib/sponsors/types";
 import { canTransitionSponsorStatus } from "@/lib/sponsors/types";
 
@@ -28,13 +29,59 @@ export async function releaseExpiredHolds() {
   return Number(data || 0);
 }
 
+/** Effective public status — expired holds are available immediately (DB-time). */
+export function effectiveSlotStatus(input: {
+  status: string;
+  heldUntil: string | null | undefined;
+  nowMs?: number;
+}): SponsorSlotStatus {
+  const nowMs = input.nowMs ?? Date.now();
+  if (input.status === "held") {
+    if (!input.heldUntil) return "available";
+    const until = Date.parse(input.heldUntil);
+    if (!Number.isFinite(until) || until <= nowMs) return "available";
+    return "held";
+  }
+  if (
+    input.status === "available" ||
+    input.status === "pending_review" ||
+    input.status === "active" ||
+    input.status === "paused" ||
+    input.status === "unavailable"
+  ) {
+    return input.status;
+  }
+  return "unavailable";
+}
+
+function isPubliclyEligibleApp(row: {
+  application_status?: string | null;
+  logo_public_url?: string | null;
+  campaign_start?: string | null;
+  campaign_end?: string | null;
+}, nowMs = Date.now()) {
+  if (row.application_status !== "active") return false;
+  if (!row.logo_public_url) return false;
+  if (row.campaign_start) {
+    const start = Date.parse(row.campaign_start);
+    if (Number.isFinite(start) && start > nowMs) return false;
+  }
+  if (row.campaign_end) {
+    const end = Date.parse(row.campaign_end);
+    if (Number.isFinite(end) && end <= nowMs) return false;
+  }
+  return true;
+}
+
 export async function listSlotsPublic(
   country: BillingCountry
 ): Promise<SponsorSlotPublic[]> {
+  // Best-effort durable release; picker also treats expired holds as available
   await releaseExpiredHolds();
   const db = serviceDb();
   const pricing = resolveSponsorPricing(country);
   const priceLabel = `${pricing.introDisplay} first month`;
+  const nowMs = Date.now();
 
   const { data: slots, error } = await db
     .from("sponsor_slots")
@@ -60,31 +107,38 @@ export async function listSlotsPublic(
   if (activeIds.length) {
     const { data: apps } = await db
       .from("sponsor_applications")
-      .select("id,slot_number,brand_name,tagline,logo_public_url,destination_url")
+      .select(
+        "id,slot_number,brand_name,tagline,logo_public_url,destination_url,application_status,campaign_start,campaign_end"
+      )
       .in("id", activeIds)
       .eq("application_status", "active");
     for (const a of apps || []) {
-      if (!a.logo_public_url) continue;
+      if (!isPubliclyEligibleApp(a, nowMs)) continue;
       creatives[a.id] = {
         id: a.id,
         slotNumber: a.slot_number,
         brandName: a.brand_name,
         tagline: a.tagline,
-        logoUrl: a.logo_public_url,
+        logoUrl: a.logo_public_url as string,
         destinationUrl: a.destination_url,
       };
     }
   }
 
   return slots.map((s) => {
+    const status = effectiveSlotStatus({
+      status: s.status,
+      heldUntil: s.held_until,
+      nowMs,
+    });
     const active =
-      s.status === "active" && s.current_application_id
+      status === "active" && s.current_application_id
         ? creatives[s.current_application_id] || null
         : null;
     return {
       slotNumber: s.slot_number,
-      status: s.status,
-      heldUntil: s.held_until,
+      status,
+      heldUntil: status === "held" ? s.held_until : null,
       priceLabel,
       active,
     };
@@ -93,15 +147,40 @@ export async function listSlotsPublic(
 
 export async function listActiveCreatives(): Promise<SponsorCreative[]> {
   const db = serviceDb();
+  const nowMs = Date.now();
   const { data, error } = await db.from("sponsor_public_active").select("*");
   if (error || !data) {
-    // Fallback query
+    // Fallback: DB-time filters without depending on view/cron
+    const nowIso = new Date(nowMs).toISOString();
     const { data: apps } = await db
       .from("sponsor_applications")
-      .select("id,slot_number,brand_name,tagline,logo_public_url,destination_url")
-      .eq("application_status", "active");
-    return (apps || [])
-      .filter((a) => a.logo_public_url)
+      .select(
+        "id,slot_number,brand_name,tagline,logo_public_url,destination_url,application_status,campaign_start,campaign_end,slot_id"
+      )
+      .eq("application_status", "active")
+      .not("logo_public_url", "is", null)
+      .or(`campaign_end.is.null,campaign_end.gt.${nowIso}`);
+    const eligible = (apps || []).filter((a) => isPubliclyEligibleApp(a, nowMs));
+    if (!eligible.length) return [];
+
+    const slotIds = eligible
+      .map((a) => a.slot_id)
+      .filter((id): id is string => Boolean(id));
+    const { data: slots } = slotIds.length
+      ? await db
+          .from("sponsor_slots")
+          .select("id,status,current_application_id")
+          .in("id", slotIds)
+          .eq("status", "active")
+      : { data: [] as { id: string; status: string; current_application_id: string | null }[] };
+    const owned = new Set(
+      (slots || [])
+        .filter((s) => s.current_application_id)
+        .map((s) => `${s.id}:${s.current_application_id}`)
+    );
+
+    return eligible
+      .filter((a) => a.slot_id && owned.has(`${a.slot_id}:${a.id}`))
       .map((a) => ({
         id: a.id,
         slotNumber: a.slot_number,
@@ -111,14 +190,26 @@ export async function listActiveCreatives(): Promise<SponsorCreative[]> {
         destinationUrl: a.destination_url,
       }));
   }
-  return data.map((a) => ({
-    id: a.id,
-    slotNumber: a.slot_number,
-    brandName: a.brand_name,
-    tagline: a.tagline,
-    logoUrl: a.logo_public_url,
-    destinationUrl: a.destination_url,
-  }));
+  return data
+    .filter((a) =>
+      isPubliclyEligibleApp(
+        {
+          application_status: "active",
+          logo_public_url: a.logo_public_url,
+          campaign_start: a.campaign_start,
+          campaign_end: a.campaign_end,
+        },
+        nowMs
+      )
+    )
+    .map((a) => ({
+      id: a.id,
+      slotNumber: a.slot_number,
+      brandName: a.brand_name,
+      tagline: a.tagline,
+      logoUrl: a.logo_public_url,
+      destinationUrl: a.destination_url,
+    }));
 }
 
 /** Fair rotate two creatives for tool pages. */

@@ -12,7 +12,7 @@ Do **not** auto-deploy Production from this agent workflow.
 - [ ] Dodo webhook URL points to Production `/api/billing/webhook` (and sponsor webhook if separate)
 - [ ] `DODO_LIVE_CHECKOUT_ENABLED=false` until clearance
 - [ ] `DODO_SPONSOR_LIVE_ENABLED=false` until clearance
-- [ ] `CRON_SECRET` set; cron visible in Vercel dashboard
+- [ ] `CRON_SECRET` set; daily `/api/cron/housekeeping` visible in Vercel dashboard (Hobby: once/day)
 - [ ] Custom domain + SSL
 - [ ] `NEXT_PUBLIC_APP_URL` / site URL = production origin
 - [ ] Security Advisor warnings reviewed (`VERCEL_SECURITY_REPORT.md`)

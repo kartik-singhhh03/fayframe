@@ -4,8 +4,8 @@
   "regions": ["iad1"],
   "crons": [
     {
-      "path": "/api/cron/sponsor-expiry",
-      "schedule": "0 * * * *"
+      "path": "/api/cron/housekeeping",
+      "schedule": "0 4 * * *"
     }
   ]
 }
