@@ -11,10 +11,10 @@
 | Gate | Verdict |
 |------|---------|
 | CODE READY | **PASS** |
-| GIT PUSH VERIFIED | *filled after push* |
+| GIT PUSH VERIFIED | **PASS** |
 | PRODUCTION ENVIRONMENT VERIFIED | **BLOCKED** (Vercel CLI unauthenticated; local import file audited only) |
 | DODO LIVE CONFIGURATION VERIFIED | **NOT VERIFIED** — keep `test_mode`; live resources not independently confirmed |
-| PREVIEW DEPLOYMENT VERIFIED | **PENDING** — awaiting Vercel Preview after push |
+| PREVIEW DEPLOYMENT VERIFIED | **PENDING** — push succeeded; Preview URL not yet confirmed from this environment |
 | READY FOR PRODUCTION DEPLOYMENT | **NO** |
 
 ---
@@ -24,16 +24,17 @@
 - Branch: `fayframe/text-behind-mvp`
 - Upstream: `origin/fayframe/text-behind-mvp`
 - Remote: `https://github.com/kartik-singhhh03/fayframe.git`
-- Not the assumed Production branch (`main` / Production assignment not confirmed via Vercel CLI)
-- Strategy: commit + normal push to existing Preview-oriented feature branch (no force-push, no history rewrite)
+- Production Branch assignment on Vercel: **not confirmed** (CLI unauthenticated). Pushed to existing feature branch with a normal fast-forward (no force-push, no history rewrite).
 
 ## 2. Commit hash
 
-*Filled after commit.*
+- Release commit: `d85964fb639156f363b83484fc78f062b2d69901`
+- Short: `d85964f`
 
 ## 3. Remote push status
 
-*Filled after push.*
+- **PASS** — `765a9c4..d85964f` → `origin/fayframe/text-behind-mvp`
+- Working tree clean for release paths after push (local env files remain untracked by design)
 
 ## 4. Files committed
 
@@ -184,11 +185,13 @@ No live charges were completed. Checkout session creates used **test.checkout.do
 
 ## 13. Preview URL
 
-*Filled after Vercel creates Preview for the pushed commit — not available at audit draft time.*
+- **Not confirmed from this environment** (no Vercel auth; `gh` CLI unavailable; GitHub deployments API may be private).
+- Expect Vercel to build Preview for branch `fayframe/text-behind-mvp` @ `d85964f`.
+- Check the Vercel dashboard project Deployments tab for the Preview URL.
 
 ## 14. Browser QA results
 
-**NOT TESTED** in this session (no authenticated Vercel Preview URL yet). Post-deploy checklist remains:
+**NOT TESTED** in this session (Preview URL not available here). Post-deploy checklist remains:
 
 - Homepage, logos/favicon, Text Behind Image, Remove Background, Pricing
 - Google auth structure, admin promotions / house / live activity, campaign banner
