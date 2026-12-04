@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=20.9.0"
+    "node": "20.x"
   },
   "scripts": {
     "dev": "next dev",
@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@imgly/background-removal": "^1.5.5",
-    "@imgly/background-removal-node": "^1.4.5",
     "@radix-ui/react-accordion": "^1.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.1",
     "@radix-ui/react-avatar": "^1.1.0",
@@ -64,6 +63,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@imgly/background-removal-node": "^1.4.5",
     "@playwright/test": "^1.65.2",
     "@types/node": "^20",
     "@types/react": "^18",

@@ -9,7 +9,7 @@
 | Setting | Value |
 | --- | --- |
 | Framework | `nextjs` (`vercel.json`) |
-| Node | `>=20.9.0` (`.nvmrc` 20.18.0) |
+| Node | `20.x` (`.nvmrc` 20.18.0; pin avoids Vercel Node 26) |
 | Install | `npm install` (lockfile committed) |
 | Build | `next build` |
 | Output | Default Next.js (no static export) |
