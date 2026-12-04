@@ -86,4 +86,6 @@ Font changes go through `updateTextSet` → `pushHistory` once per distinct valu
 
 ## 11–13. Commit / push / Preview
 
-Filled after git push in the same change set.
+- **Commit:** `c290c29` — `fix: apply selected fonts to studio canvas and exports`
+- **Push:** `origin/fayframe/text-behind-mvp` (non-force)
+- **Preview:** Vercel Preview from branch push — confirm fonts in Preview Studio before Production promote.
