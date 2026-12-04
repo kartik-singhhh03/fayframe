@@ -28,6 +28,7 @@ import CanvasPreview from "@/components/studio/canvas-preview";
 import EmptyCanvas, { fetchSampleAsFile } from "@/components/studio/empty-canvas";
 import ExportModal from "@/components/studio/export-modal";
 import MaskEditor from "@/components/studio/mask-editor";
+import PhotoSourceSheet from "@/components/studio/photo-source-sheet";
 import InspectorPanel, {
   InspectorContent,
   INSPECTOR_TABS,
@@ -39,6 +40,13 @@ import {
 } from "@/constants/text-behind-presets";
 import { FEATURES, isFeatureEnabled } from "@/lib/config/features";
 import { profileIsPro } from "@/lib/billing/features";
+import {
+  canRunFreeGeneration,
+  formatFreeGenerationsLeft,
+  FREE_GENERATION_LIMIT,
+  safeImagesGenerated,
+} from "@/lib/billing/free-quota";
+import { normalizeProfile } from "@/lib/account/profile";
 import type { ExportFormat } from "@/lib/editor/export";
 import {
   clearActiveProject,
@@ -47,6 +55,11 @@ import {
 } from "@/lib/editor/project-store";
 import type { SampleImage } from "@/lib/editor/samples";
 import { cn } from "@/lib/utils";
+
+function prefersMobilePhotoSheet() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+}
 
 const isLocalEditor = process.env.NEXT_PUBLIC_LOCAL_EDITOR === "true";
 
@@ -81,14 +94,23 @@ const MOBILE_ICONS: Record<InspectorTab, React.ReactNode> = {
 function StudioWorkspace({
   currentUser,
   userEmail,
+  quotaLoading = false,
+  quotaError = false,
+  onProfileUpdate,
 }: {
   currentUser: Profile;
   userEmail?: string;
+  quotaLoading?: boolean;
+  quotaError?: boolean;
+  onProfileUpdate?: (profile: Profile) => void;
 }) {
   const searchParams = useSearchParams();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const supabase = useSupabaseClient();
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [maskOpen, setMaskOpen] = useState(false);
   const [saveLabel, setSaveLabel] = useState("");
@@ -149,33 +171,67 @@ function StudioWorkspace({
     applyTextBehindPreset(preset.id, presetToTextSets(preset));
   }, [presetParam, applyTextBehindPreset]);
 
-  const handleUpload = () => {
-    if (currentUser.paid || currentUser.images_generated < 2 || isLocalEditor) {
-      fileInputRef.current?.click();
+  /** Upload / replace must never open the plan modal — picker only. */
+  const handleUploadClick = () => {
+    if (prefersMobilePhotoSheet()) {
+      setPhotoSheetOpen(true);
       return;
     }
-    setPayOpen(true);
+    galleryInputRef.current?.click();
+  };
+
+  const consumeGenerationIfNeeded = async () => {
+    if (isPro || isLocalEditor) return;
+    const next = safeImagesGenerated(currentUser) + 1;
+    const updated: Profile = { ...currentUser, images_generated: next };
+    onProfileUpdate?.(updated);
+    if (currentUser.id === "guest" || currentUser.id === "local") return;
+    try {
+      await supabase
+        .from("profiles")
+        .update({ images_generated: next })
+        .eq("id", currentUser.id);
+    } catch {
+      /* keep local count; server retry can sync later */
+    }
+  };
+
+  const runCompositionFromFile = async (file: File) => {
+    if (!canRunFreeGeneration(currentUser, isPro) && !isLocalEditor) {
+      setPayOpen(true);
+      return;
+    }
+    await processFile(file);
+    await consumeGenerationIfNeeded();
   };
 
   const onFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      await processFile(file);
+      await runCompositionFromFile(file);
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Upload failed");
+      const message =
+        error instanceof Error ? error.message : "Upload failed";
+      window.alert(
+        /25 MB|JPG|PNG|WEBP|image/i.test(message)
+          ? message
+          : "That photo couldn’t be used. Try a JPG, PNG, or WEBP under 25 MB."
+      );
     } finally {
+      // Reset so the same file can be selected again.
       event.target.value = "";
     }
   };
 
   const onSample = async (sample: SampleImage) => {
-    if (!(currentUser.paid || currentUser.images_generated < 2 || isLocalEditor)) {
+    if (!canRunFreeGeneration(currentUser, isPro) && !isLocalEditor) {
       setPayOpen(true);
       return;
     }
     const file = await fetchSampleAsFile(sample);
     await processFile(file);
+    await consumeGenerationIfNeeded();
   };
 
   const openRefine = () => {
@@ -183,15 +239,24 @@ function StudioWorkspace({
     setMaskOpen(true);
   };
 
-  const fileInput = (
-    <input
-      ref={fileInputRef}
-      type="file"
-      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-      capture="environment"
-      className="hidden"
-      onChange={onFileChange}
-    />
+  const fileInputs = (
+    <>
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={onFileChange}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={onFileChange}
+      />
+    </>
   );
 
   const inspectorActions = (
@@ -229,7 +294,7 @@ function StudioWorkspace({
 
   return (
     <div className="ff-studio-shell overflow-x-hidden">
-      {fileInput}
+      {fileInputs}
       <canvas ref={canvasRef} className="hidden" aria-hidden />
 
       {/* —— Desktop / tablet header —— */}
@@ -263,7 +328,7 @@ function StudioWorkspace({
           </Button>
           <Button
             className="min-h-11"
-            onClick={handleUpload}
+            onClick={handleUploadClick}
             disabled={isProcessing}
           >
             {isProcessing ? "Processing…" : "Upload photo"}
@@ -337,7 +402,7 @@ function StudioWorkspace({
         <div className="flex min-w-0 flex-col gap-4">
           {!state.selectedImage ? (
             <EmptyCanvas
-              onUpload={handleUpload}
+              onUpload={handleUploadClick}
               onSample={onSample}
               isProcessing={isProcessing}
             />
@@ -352,10 +417,13 @@ function StudioWorkspace({
               </span>
             )}
           </div>
-          {!currentUser.paid && (
-            <p className="text-xs text-muted-foreground">
-              {Math.max(0, 2 - currentUser.images_generated)} free generations
-              left
+          {!isPro && (
+            <p className="text-xs text-muted-foreground" data-testid="free-quota-label">
+              {formatFreeGenerationsLeft(currentUser, {
+                isPro,
+                loading: quotaLoading,
+                error: quotaError,
+              })}
               {currentUser.id === "guest"
                 ? " · Sign in to sync your account"
                 : ""}
@@ -382,7 +450,7 @@ function StudioWorkspace({
               <Button
                 variant="outline"
                 className="min-h-11"
-                onClick={handleUpload}
+                onClick={handleUploadClick}
                 disabled={isProcessing}
               >
                 Replace photo
@@ -394,15 +462,30 @@ function StudioWorkspace({
 
       {/* —— Mobile canvas-first shell —— */}
       <div className="ff-mobile-studio flex min-h-0 flex-1 flex-col md:hidden">
-        <div className="min-h-0 flex-1 overflow-hidden px-3 pb-2 pt-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-3">
           {!state.selectedImage ? (
             <EmptyCanvas
-              onUpload={handleUpload}
+              onUpload={handleUploadClick}
               onSample={onSample}
               isProcessing={isProcessing}
             />
           ) : (
             <CanvasPreview fillHeight className="h-full max-h-full" />
+          )}
+          {!isPro && (
+            <p
+              className="mt-3 text-xs text-muted-foreground"
+              data-testid="free-quota-label-mobile"
+            >
+              {formatFreeGenerationsLeft(currentUser, {
+                isPro,
+                loading: quotaLoading,
+                error: quotaError,
+              })}
+              {currentUser.id === "guest"
+                ? " · Sign in to sync your account"
+                : ""}
+            </p>
           )}
         </div>
 
@@ -472,7 +555,7 @@ function StudioWorkspace({
                 <Button
                   className="min-h-12 w-full"
                   variant="secondary"
-                  onClick={handleUpload}
+                  onClick={handleUploadClick}
                   disabled={isProcessing}
                 >
                   {isProcessing ? "Processing…" : "Upload / replace photo"}
@@ -535,6 +618,13 @@ function StudioWorkspace({
         />
       )}
 
+      <PhotoSourceSheet
+        open={photoSheetOpen}
+        onClose={() => setPhotoSheetOpen(false)}
+        onPickGallery={() => galleryInputRef.current?.click()}
+        onTakePhoto={() => cameraInputRef.current?.click()}
+      />
+
       {!isLocalEditor && (
         <PayDialog
           userDetails={currentUser as Profile}
@@ -564,12 +654,14 @@ function DisabledToolNotice({ tool }: { tool: string }) {
 function StudioGate() {
   const searchParams = useSearchParams();
   const modeParam = searchParams.get("mode");
-  const { user } = useUser();
+  const { user, isLoading: userLoading } = useUser();
   const { session } = useSessionContext();
   const supabaseClient = useSupabaseClient();
   const [currentUser, setCurrentUser] = useState<Profile | undefined>(
     isLocalEditor ? localUser : guestUser
   );
+  const [quotaLoading, setQuotaLoading] = useState(false);
+  const [quotaError, setQuotaError] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
 
   useEffect(() => {
@@ -580,21 +672,70 @@ function StudioGate() {
   useEffect(() => {
     if (isLocalEditor) {
       setCurrentUser(localUser);
+      setQuotaLoading(false);
+      setQuotaError(false);
+      return;
+    }
+    if (userLoading) {
+      setQuotaLoading(true);
       return;
     }
     if (!user?.id) {
       setCurrentUser(guestUser);
+      setQuotaLoading(false);
+      setQuotaError(false);
       return;
     }
+    let cancelled = false;
     const load = async () => {
-      const { data } = await supabaseClient
+      setQuotaLoading(true);
+      setQuotaError(false);
+      const { data, error } = await supabaseClient
         .from("profiles")
         .select("*")
-        .eq("id", user.id);
-      if (data?.[0]) setCurrentUser(data[0] as Profile);
+        .eq("id", user.id)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        setQuotaError(true);
+        // Fail closed on unknown usage — do not invent unlimited generations.
+        // Uploads still work; composition generation is blocked until retry.
+        setCurrentUser({
+          ...guestUser,
+          id: user.id,
+          username: user.email || "user",
+          full_name: user.user_metadata?.full_name || "",
+          avatar_url: user.user_metadata?.avatar_url || "",
+          images_generated: FREE_GENERATION_LIMIT,
+          paid: false,
+        });
+        setQuotaLoading(false);
+        return;
+      }
+      if (data) {
+        setCurrentUser(
+          normalizeProfile(data as Record<string, unknown>, user) as Profile
+        );
+      } else {
+        setCurrentUser(
+          normalizeProfile(
+            {
+              id: user.id,
+              username: user.email || "user",
+              images_generated: 0,
+              paid: false,
+            },
+            user
+          ) as Profile
+        );
+      }
+      setQuotaLoading(false);
     };
-    load();
-  }, [user, supabaseClient]);
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, userLoading, supabaseClient]);
 
   if (modeParam === "pop-out" && !FEATURES.popOut) {
     return <DisabledToolNotice tool="Pop-Out Studio" />;
@@ -625,7 +766,10 @@ function StudioGate() {
       <Suspense fallback={<div className="p-10 text-sm">Loading studio…</div>}>
         <StudioWorkspace
           currentUser={currentUser}
-          userEmail={user?.user_metadata?.email}
+          userEmail={user?.user_metadata?.email || user?.email || undefined}
+          quotaLoading={quotaLoading}
+          quotaError={quotaError}
+          onProfileUpdate={setCurrentUser}
         />
       </Suspense>
       {!isLocalEditor && currentUser.id === "guest" && (

@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node scripts/smoke-billing.mjs && node scripts/seo-smoke.mjs && node scripts/test-mask-refinement.mjs && node scripts/test-sponsorship.mjs && node scripts/test-app-base-url.mjs && node scripts/test-presence.mjs && node scripts/test-hobby-cron.mjs && node scripts/test-sponsor-public-anon.mjs && node scripts/test-house-promotions-activity.mjs && node scripts/test-adsense-config.mjs && node scripts/test-promo-campaigns.mjs && node scripts/test-checkout-readiness.mjs",
+    "test": "node scripts/smoke-billing.mjs && node scripts/seo-smoke.mjs && node scripts/test-mask-refinement.mjs && node scripts/test-sponsorship.mjs && node scripts/test-app-base-url.mjs && node scripts/test-presence.mjs && node scripts/test-hobby-cron.mjs && node scripts/test-sponsor-public-anon.mjs && node scripts/test-house-promotions-activity.mjs && node scripts/test-adsense-config.mjs && node scripts/test-promo-campaigns.mjs && node scripts/test-checkout-readiness.mjs && node scripts/test-studio-free-upload.mjs",
     "test:dodo": "node scripts/verify-dodo-pro-sandbox.mjs && node scripts/verify-dodo-sponsor-product.mjs && node scripts/verify-dodo-full-qa.mjs",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
