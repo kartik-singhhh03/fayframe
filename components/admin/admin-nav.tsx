@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/admin/sponsors", label: "Paid Sponsors" },
   { href: "/admin/house-promotions", label: "House Promotions" },
   { href: "/admin/promotions", label: "Promotional Campaigns" },
+  { href: "/admin/seasonal", label: "Seasonal Decor" },
   { href: "/admin/live-activity", label: "Live Activity" },
   { href: "/admin/billing-readiness", label: "Billing Readiness" },
 ] as const;

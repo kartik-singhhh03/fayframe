@@ -1,21 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import SponsorCard, { SponsorEmptySlot } from "@/components/sponsors/sponsor-card";
-import type { HousePromotionPublic } from "@/lib/house-promotions/types";
-import type { SponsorSlotPublic } from "@/lib/sponsors/types";
+import { useEffect, useMemo, useState } from "react";
+import SponsorShowcase from "@/components/sponsors/sponsor-showcase";
+import { SLOT_COUNT, SPONSOR_PRICING } from "@/lib/sponsors/pricing";
+import {
+  countAvailableShowcaseSlots,
+  type ShowcaseSlot,
+} from "@/lib/sponsors/showcase-inventory";
 
-type SlotWithHouse = SponsorSlotPublic & {
-  house?: HousePromotionPublic | null;
-};
-
+/**
+ * Client fallback used where SSR slots are unavailable.
+ * Prefer the server `SponsorGrid` on the homepage.
+ */
 export default function SponsorGridClient() {
-  const [slots, setSlots] = useState<SlotWithHouse[]>([]);
+  const [slots, setSlots] = useState<ShowcaseSlot[]>([]);
+  const [country, setCountry] = useState<"IN" | "OTHER">("OTHER");
+
+  useEffect(() => {
+    fetch("/api/geo")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.country === "IN") setCountry("IN");
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/sponsors/slots", { cache: "no-store" })
+    fetch(`/api/sponsors/slots?country=${country}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled) setSlots(Array.isArray(d.slots) ? d.slots : []);
@@ -26,84 +38,31 @@ export default function SponsorGridClient() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [country]);
+
+  const displaySlots = useMemo(() => {
+    if (slots.length) return slots;
+    const pricing = country === "IN" ? SPONSOR_PRICING.inr : SPONSOR_PRICING.usd;
+    return Array.from({ length: SLOT_COUNT }, (_, i) => ({
+      slotNumber: i + 1,
+      status: "available" as const,
+      heldUntil: null,
+      priceLabel: `${pricing.introDisplay} first month`,
+      active: null,
+      house: null,
+    }));
+  }, [slots, country]);
+
+  const pricing = country === "IN" ? SPONSOR_PRICING.inr : SPONSOR_PRICING.usd;
+  const availableCount = countAvailableShowcaseSlots(displaySlots);
 
   return (
-    <section className="ff-section border-t border-border" id="sponsors">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="ff-kicker">Sponsors</p>
-          <h2 className="text-2xl md:text-4xl">Sponsors keep Fayframe free</h2>
-          <p className="mt-2 max-w-2xl text-muted-foreground">
-            Support Fayframe. Put your brand in front of creators using free
-            creative tools.
-          </p>
-        </div>
-        <Link
-          href="/advertise"
-          className="text-sm font-medium text-forest underline-offset-4 hover:underline"
-        >
-          Put your brand here →
-        </Link>
-      </div>
-
-      <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-        {(slots.length
-          ? slots
-          : Array.from({ length: 12 }, (_, i) => ({
-              slotNumber: i + 1,
-              status: "available" as const,
-              heldUntil: null,
-              priceLabel: "Sponsor",
-              active: null,
-              house: null,
-            }))
-        ).map((slot) => {
-          if (slot.active) {
-            return (
-              <SponsorCard
-                key={slot.slotNumber}
-                sponsor={{
-                  id: slot.active.id,
-                  slotNumber: slot.slotNumber,
-                  brandName: slot.active.brandName,
-                  tagline: slot.active.tagline,
-                  logoUrl: slot.active.logoUrl,
-                  source: "paid",
-                }}
-                placement="homepage"
-              />
-            );
-          }
-          if (slot.house) {
-            return (
-              <SponsorCard
-                key={`house-${slot.slotNumber}-${slot.house.id}`}
-                sponsor={{
-                  id: slot.house.id,
-                  slotNumber: slot.slotNumber,
-                  brandName: slot.house.brandName,
-                  tagline: slot.house.tagline,
-                  logoUrl: slot.house.logoUrl,
-                  logoAlt: slot.house.logoAlt,
-                  source: "house",
-                  destinationUrl: slot.house.destinationUrl,
-                }}
-                placement="homepage"
-              />
-            );
-          }
-          return (
-            <Link key={slot.slotNumber} href={`/advertise?frame=${slot.slotNumber}`}>
-              <SponsorEmptySlot
-                slotNumber={slot.slotNumber}
-                priceLabel={slot.priceLabel}
-                disabled={slot.status !== "available" && slot.status !== "held"}
-              />
-            </Link>
-          );
-        })}
-      </div>
-    </section>
+    <SponsorShowcase
+      slots={displaySlots}
+      availableCount={availableCount}
+      totalSlots={SLOT_COUNT}
+      introPriceLabel={`${pricing.introDisplay} first month`}
+      seasonalTheme="none"
+    />
   );
 }

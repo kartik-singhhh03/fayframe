@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { SponsorPlacement } from "@/lib/sponsors/types";
 
@@ -65,18 +66,20 @@ export default function SponsorCard({
   const badge = isHouse ? "Featured by Fayframe" : "Sponsored";
 
   const shellClass = cn(
-    "relative overflow-hidden rounded-xl border border-border bg-white shadow-sm transition hover:border-sage",
+    "ff-sponsor-card relative overflow-hidden rounded-xl border border-border bg-white transition",
+    "ff-sponsor-card--filled",
+    isHouse ? "ff-sponsor-card--house" : "ff-sponsor-card--paid",
     variant === "mobile"
       ? "min-h-[4.75rem] p-2.5"
-      : "flex min-h-[9.5rem] flex-col items-center justify-center gap-2 px-3 py-4",
+      : "flex min-h-[10.25rem] flex-col items-center justify-center gap-2 px-3 py-4",
     className
   );
 
   const badgeClass = cn(
-    "absolute right-2 top-2 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider",
+    "absolute right-2 top-2 rounded-md px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider",
     isHouse
-      ? "bg-forest/10 text-forest"
-      : "bg-surface-sage text-forest"
+      ? "bg-forest text-white"
+      : "bg-surface-sage text-forest ring-1 ring-forest/10"
   );
 
   const inner =
@@ -88,9 +91,11 @@ export default function SponsorCard({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={sponsor.logoUrl || "/placeholder-logo.png"}
-          alt={sponsor.logoAlt || ""}
+          alt={sponsor.logoAlt || brand}
           width={48}
           height={48}
+          loading="lazy"
+          decoding="async"
           className="h-12 w-12 shrink-0 rounded-md object-contain"
         />
         <div className="min-w-0 text-left">
@@ -105,31 +110,36 @@ export default function SponsorCard({
       </div>
     ) : (
       <>
-        <span className="absolute left-2 top-2 text-[10px] font-semibold tabular-nums text-sage-dark/70">
+        <span className="absolute left-2.5 top-2.5 text-[10px] font-semibold tabular-nums text-sage-dark/70">
           {slotLabel}
         </span>
         <span className={badgeClass}>{badge}</span>
+        <span className="ff-sponsor-card__sheen" aria-hidden="true" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={sponsor.logoUrl || "/placeholder-logo.png"}
-          alt={sponsor.logoAlt || ""}
+          alt={sponsor.logoAlt || brand}
           width={128}
           height={128}
-          className="mx-auto h-16 w-16 rounded-lg object-contain"
+          loading="lazy"
+          decoding="async"
+          className="relative z-[1] mx-auto h-16 w-16 rounded-lg object-contain"
         />
-        <div className="min-w-0 px-1 text-center">
+        <div className="relative z-[1] min-w-0 px-1 text-center">
           <p className="truncate text-sm font-semibold text-forest">{brand}</p>
           <p className="truncate text-xs text-muted-foreground">{tagline}</p>
         </div>
       </>
     );
 
+  const outline = (
+    <span className="ff-sponsor-card__outline" aria-hidden="true" />
+  );
+
   if (preview || !href) {
     return (
-      <div
-        className={shellClass}
-        aria-label={`${badge} preview ${brand}`}
-      >
+      <div className={shellClass} aria-label={`${badge} preview ${brand}`}>
+        {outline}
         {inner}
       </div>
     );
@@ -147,6 +157,7 @@ export default function SponsorCard({
       className={shellClass}
       aria-label={`${badge}: ${brand} — ${tagline}`}
     >
+      {outline}
       {inner}
     </a>
   );
@@ -158,32 +169,75 @@ export function SponsorEmptySlot({
   selected,
   disabled,
   onSelect,
+  href,
+  premium = false,
 }: {
   slotNumber: number;
   priceLabel: string;
   selected?: boolean;
   disabled?: boolean;
   onSelect?: () => void;
+  /** When set, renders as a link (homepage showcase). */
+  href?: string;
+  premium?: boolean;
 }) {
+  const slotLabel = String(slotNumber).padStart(2, "0");
+  const className = cn(
+    "ff-sponsor-card ff-sponsor-card--empty relative flex w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-2 py-3 text-center transition",
+    premium ? "min-h-[10.25rem]" : "min-h-[9.5rem]",
+    selected
+      ? "border-forest bg-surface-sage ring-2 ring-forest/30"
+      : "border-border bg-surface/80 hover:border-sage",
+    disabled && "cursor-not-allowed opacity-50",
+    !disabled && href && "ff-sponsor-card--bookable"
+  );
+
+  const body = (
+    <>
+      <span className="ff-sponsor-card__outline" aria-hidden="true" />
+      <span className="absolute left-2.5 top-2.5 text-[10px] font-semibold tabular-nums text-sage-dark/70">
+        {slotLabel}
+      </span>
+      <span className="ff-sponsor-card__sheen" aria-hidden="true" />
+      <span
+        className="ff-sponsor-card__plus relative z-[1] flex h-9 w-9 items-center justify-center rounded-full border border-border/80 bg-white text-lg font-light leading-none text-sage"
+        aria-hidden="true"
+      >
+        +
+      </span>
+      <span className="relative z-[1] text-sm font-semibold text-forest">
+        Your brand here
+      </span>
+      <span className="relative z-[1] max-w-[11rem] text-[11px] leading-snug text-muted-foreground">
+        Showcase your product
+      </span>
+      <span className="relative z-[1] text-[11px] font-medium text-sage-dark">
+        {priceLabel}
+      </span>
+    </>
+  );
+
+  if (href && !disabled) {
+    return (
+      <Link
+        href={href}
+        className={className}
+        aria-label={`Claim showcase slot ${slotLabel}. ${priceLabel}`}
+      >
+        {body}
+      </Link>
+    );
+  }
+
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onSelect}
-      className={cn(
-        "relative flex min-h-[9.5rem] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-2 py-3 text-center transition",
-        selected
-          ? "border-forest bg-surface-sage ring-2 ring-forest/30"
-          : "border-border bg-surface hover:border-sage",
-        disabled && "cursor-not-allowed opacity-50"
-      )}
+      className={className}
+      aria-label={`Showcase slot ${slotLabel}${selected ? ", selected" : ""}`}
     >
-      <span className="absolute left-2 top-2 text-[10px] font-semibold tabular-nums text-sage-dark/70">
-        {String(slotNumber).padStart(2, "0")}
-      </span>
-      <span className="text-2xl font-light text-sage">+</span>
-      <span className="text-sm font-medium text-forest">Your brand</span>
-      <span className="text-[11px] text-muted-foreground">{priceLabel}</span>
+      {body}
     </button>
   );
 }
