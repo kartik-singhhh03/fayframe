@@ -100,7 +100,7 @@ node scripts/apply-migrations.mjs
 ## Deploy on Vercel
 
 1. Import the GitHub repo → Framework: **Next.js** (native detection).
-2. Set Node **20.x** (see `.nvmrc` / `package.json` engines).
+2. Set Node **22.x** (see `.nvmrc` / `package.json` engines).
 3. Configure environment variables from `.env.example` for Preview vs Production.
 4. Keep **Preview on Dodo sandbox** and live gates **false**.
 5. Deploy **Preview** first; production only after checklist sign-off.

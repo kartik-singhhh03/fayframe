@@ -5,7 +5,7 @@ Do **not** auto-deploy Production from this agent workflow.
 ## Before first Production promote
 
 - [ ] Preview deployment green (build + runtime)
-- [ ] Node 20 on Vercel project
+- [ ] Node 22.x on Vercel project (`engines.node` / Project Settings)
 - [ ] Env vars scoped (Preview ≠ Production)
 - [ ] Supabase Production project + migrations applied
 - [ ] Google OAuth + redirect URLs for production domain
