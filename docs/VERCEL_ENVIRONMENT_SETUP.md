@@ -37,6 +37,12 @@ Never commit real secrets. Copy names from `.env.example`.
 ### Cron / security
 - `CRON_SECRET` — Bearer token for `/api/cron/sponsor-expiry`
 
+### Storage
+- `SPONSOR_STORAGE_BUCKET_PRIVATE=sponsor-logos-private`
+- `SPONSOR_STORAGE_BUCKET_PUBLIC=sponsor-logos-public`
+- Buckets are created by SQL migration (env vars alone do **not** create them)
+- Apply: `node scripts/apply-migrations.mjs`
+
 ## OAuth / redirects
 
 For each environment URL, add to Supabase Auth redirect allowlist and Google OAuth:

@@ -6,6 +6,7 @@ import { Menu, X } from "lucide-react";
 import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
 import ToolSwitcher from "@/components/site/tool-switcher";
+import AccountMenu from "@/components/site/account-menu";
 
 const LINKS = [
   { href: "/studio", label: "Text Behind Image" },
@@ -63,25 +64,7 @@ export default function SiteHeader() {
             >
               <Link href="/pricing">Get Pro</Link>
             </Button>
-            {user ? (
-              <Button
-                asChild
-                size="sm"
-                variant="secondary"
-                className="ff-header-cta min-h-11"
-              >
-                <Link href="/account">Account</Link>
-              </Button>
-            ) : (
-              <Button
-                asChild
-                size="sm"
-                variant="outline"
-                className="ff-header-cta hidden min-h-11 md:inline-flex"
-              >
-                <Link href="/studio">Open editor</Link>
-              </Button>
-            )}
+            <AccountMenu />
             <Button
               type="button"
               variant="outline"
@@ -113,13 +96,24 @@ export default function SiteHeader() {
                 ))}
                 <li>
                   <Link
-                    href={user ? "/account" : "/studio"}
+                    href="/account"
                     className="flex min-h-12 items-center rounded-xl px-3 text-base font-medium opacity-80"
                     onClick={() => setOpen(false)}
                   >
-                    {user ? "Account" : "Open editor"}
+                    {user ? "Account" : "Sign in"}
                   </Link>
                 </li>
+                {user ? (
+                  <li>
+                    <Link
+                      href="/account/sponsorships"
+                      className="flex min-h-12 items-center rounded-xl px-3 text-base font-medium opacity-80"
+                      onClick={() => setOpen(false)}
+                    >
+                      Sponsorships
+                    </Link>
+                  </li>
+                ) : null}
               </ul>
             </div>
           )}

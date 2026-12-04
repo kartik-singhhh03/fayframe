@@ -90,15 +90,64 @@ export async function POST(req: Request) {
     const folder = session?.user?.id || `guest/${randomUUID()}`;
     const path = `${folder}/${randomUUID()}.${ext}`;
     const db = createServiceSupabase();
+
+    const { data: buckets, error: listError } = await db.storage.listBuckets();
+    if (listError) {
+      return NextResponse.json(
+        {
+          error:
+            "Storage setup incomplete. Apply the sponsorship storage migration to your connected Supabase project.",
+        },
+        { status: 503 }
+      );
+    }
+    const priv = buckets?.find(
+      (b) => b.id === PRIVATE_BUCKET || b.name === PRIVATE_BUCKET
+    );
+    if (!priv) {
+      return NextResponse.json(
+        {
+          error:
+            "Storage setup incomplete. Apply the sponsorship storage migration to your connected Supabase project.",
+        },
+        { status: 503 }
+      );
+    }
+    if (priv.public) {
+      return NextResponse.json(
+        {
+          error: `Bucket “${PRIVATE_BUCKET}” must be private. Fix bucket privacy in Supabase Storage.`,
+        },
+        { status: 500 }
+      );
+    }
+
     const { error } = await db.storage.from(PRIVATE_BUCKET).upload(path, uploadBody, {
       contentType,
       upsert: false,
     });
     if (error) {
+      const missing = /bucket not found|not found/i.test(error.message);
       return NextResponse.json(
         {
-          error: `Upload failed: ${error.message}. Create bucket “${PRIVATE_BUCKET}” in Supabase Storage.`,
+          error: missing
+            ? "Storage setup incomplete. Apply the sponsorship storage migration to your connected Supabase project."
+            : `Upload failed: ${error.message}`,
         },
+        { status: missing ? 503 : 500 }
+      );
+    }
+
+    // Verify object exists before returning path to the client
+    const { data: listed } = await db.storage.from(PRIVATE_BUCKET).list(folder, {
+      search: path.split("/").pop(),
+      limit: 5,
+    });
+    const fileName = path.split("/").pop();
+    const found = listed?.some((obj) => obj.name === fileName);
+    if (!found) {
+      return NextResponse.json(
+        { error: "Upload verification failed — please try again" },
         { status: 500 }
       );
     }
