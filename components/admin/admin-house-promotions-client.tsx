@@ -5,7 +5,11 @@ import SiteHeader from "@/components/site/site-header";
 import AdminNav from "@/components/admin/admin-nav";
 import { Button } from "@/components/ui/button";
 import SponsorCard from "@/components/sponsors/sponsor-card";
-import type { HousePromotionRow } from "@/lib/house-promotions/types";
+import { useToast } from "@/hooks/use-toast";
+import type {
+  HousePromotionRow,
+  HousePromotionStatus,
+} from "@/lib/house-promotions/types";
 
 type Counts = {
   total: number;
@@ -32,7 +36,143 @@ const emptyForm = {
   logoPublicUrl: "",
 };
 
+function RowActions({
+  row,
+  busy,
+  onAct,
+  onEdit,
+}: {
+  row: HousePromotionRow;
+  busy: boolean;
+  onAct: (action: string, id: string) => void;
+  onEdit: (row: HousePromotionRow) => void;
+}) {
+  const status = row.status as HousePromotionStatus;
+  const btn = "min-h-10";
+
+  if (status === "archived") {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className={btn}
+          disabled={busy}
+          onClick={() => onAct("restore", row.id)}
+        >
+          Restore
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className={`${btn} text-destructive`}
+          disabled={busy}
+          onClick={() => onAct("delete", row.id)}
+        >
+          Delete
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        className={btn}
+        onClick={() => onEdit(row)}
+      >
+        Edit
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className={btn}
+        onClick={() => onEdit(row)}
+      >
+        Preview
+      </Button>
+
+      {status === "draft" ? (
+        <Button
+          size="sm"
+          className={btn}
+          disabled={busy}
+          onClick={() => onAct("activate", row.id)}
+        >
+          Activate
+        </Button>
+      ) : null}
+
+      {status === "scheduled" ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className={btn}
+          disabled={busy}
+          onClick={() => onAct("pause", row.id)}
+        >
+          Cancel schedule
+        </Button>
+      ) : null}
+
+      {status === "active" ? (
+        <Button size="sm" variant="secondary" className={btn} disabled>
+          Active
+        </Button>
+      ) : null}
+
+      {status === "paused" ? (
+        <Button
+          size="sm"
+          className={btn}
+          disabled={busy}
+          onClick={() => onAct("resume", row.id)}
+        >
+          Resume
+        </Button>
+      ) : null}
+
+      {status === "active" || status === "scheduled" ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className={btn}
+          disabled={busy}
+          onClick={() => onAct("pause", row.id)}
+        >
+          Pause
+        </Button>
+      ) : null}
+
+      <Button
+        size="sm"
+        variant="outline"
+        className={btn}
+        disabled={busy}
+        onClick={() => onAct("archive", row.id)}
+      >
+        Archive
+      </Button>
+
+      {status === "draft" || status === "paused" ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className={`${btn} text-destructive`}
+          disabled={busy}
+          onClick={() => onAct("delete", row.id)}
+        >
+          Delete
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 export default function AdminHousePromotionsClient() {
+  const { toast } = useToast();
   const [rows, setRows] = useState<HousePromotionRow[]>([]);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [error, setError] = useState("");
@@ -145,12 +285,25 @@ export default function AdminHousePromotionsClient() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Save failed");
-      setMessage("HOUSE PROMOTION — NO BILLING · saved");
+      const okMsg =
+        json.message || "HOUSE PROMOTION — NO BILLING · saved";
+      setMessage(okMsg);
+      setError("");
+      toast({
+        title: "Saved",
+        description: okMsg,
+      });
       setShowForm(false);
       resetForm();
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed");
+      const msg = e instanceof Error ? e.message : "Save failed";
+      setError(msg);
+      toast({
+        title: "Save failed",
+        description: msg,
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -161,6 +314,8 @@ export default function AdminHousePromotionsClient() {
       if (!window.confirm("Permanently delete this house promotion?")) return;
     }
     setBusy(true);
+    setError("");
+    setMessage("");
     try {
       const res = await fetch("/api/admin/house-promotions", {
         method: "POST",
@@ -169,10 +324,30 @@ export default function AdminHousePromotionsClient() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Action failed");
-      setMessage(`Action ${action} ok — NO BILLING`);
+      const okMsg =
+        json.message ||
+        `Action ${action} confirmed — HOUSE PROMOTION, NO BILLING`;
+      setMessage(okMsg);
+      toast({
+        title:
+          action === "activate" || action === "resume"
+            ? "Activated"
+            : action === "pause"
+              ? "Paused"
+              : action === "archive"
+                ? "Archived"
+                : "Updated",
+        description: okMsg,
+      });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Action failed");
+      const msg = e instanceof Error ? e.message : "Action failed";
+      setError(msg);
+      toast({
+        title: "Action failed",
+        description: msg,
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -414,52 +589,12 @@ export default function AdminHousePromotionsClient() {
                   {row.preferred_slot_number ?? "auto"} · order {row.sort_order}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-10"
-                  onClick={() => openEdit(row)}
-                >
-                  Edit
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-10"
-                  disabled={busy}
-                  onClick={() => void act("activate", row.id)}
-                >
-                  Activate
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-10"
-                  disabled={busy}
-                  onClick={() => void act("pause", row.id)}
-                >
-                  Pause
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-10"
-                  disabled={busy}
-                  onClick={() => void act("archive", row.id)}
-                >
-                  Archive
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="min-h-10 text-destructive"
-                  disabled={busy}
-                  onClick={() => void act("delete", row.id)}
-                >
-                  Delete
-                </Button>
-              </div>
+              <RowActions
+                row={row}
+                busy={busy}
+                onAct={(action, id) => void act(action, id)}
+                onEdit={openEdit}
+              />
             </div>
           ))}
           {!filtered.length ? (

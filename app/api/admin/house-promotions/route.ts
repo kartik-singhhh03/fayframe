@@ -1,9 +1,11 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSponsorAdmin } from "@/lib/admin/require-admin";
 import {
   createHousePromotion,
   deleteHousePromotion,
   getHousePromotion,
+  isHouseEligibleNow,
   listHousePromotionsAdmin,
   reorderHousePromotions,
   summarizeHouseStatuses,
@@ -24,6 +26,11 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+function revalidateHousePublicSurfaces() {
+  revalidatePath("/");
+  revalidatePath("/api/sponsors/slots");
+}
 
 export async function GET() {
   const admin = await requireSponsorAdmin();
@@ -94,6 +101,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "orderedIds required" }, { status: 400 });
       }
       await reorderHousePromotions(body.orderedIds.map(String), adminCtx);
+      revalidateHousePublicSurfaces();
       return NextResponse.json({ ok: true });
     }
 
@@ -102,6 +110,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "id required" }, { status: 400 });
       }
       await deleteHousePromotion(body.id, adminCtx);
+      revalidateHousePublicSurfaces();
       return NextResponse.json({ ok: true });
     }
 
@@ -187,7 +196,12 @@ export async function POST(req: NextRequest) {
           },
           adminCtx
         );
-        return NextResponse.json({ promotion: row, sourceLabel: "HOUSE PROMOTION — NO BILLING" });
+        revalidateHousePublicSurfaces();
+        return NextResponse.json({
+          promotion: row,
+          sourceLabel: "HOUSE PROMOTION — NO BILLING",
+          message: "House promotion created",
+        });
       }
 
       const existing = await getHousePromotion(body.id!);
@@ -198,6 +212,25 @@ export async function POST(req: NextRequest) {
       const patch: Record<string, unknown> = {};
       if (statusOverride[action]) {
         patch.status = statusOverride[action];
+      }
+
+      if (action === "activate" || action === "resume") {
+        if (!existing.logo_public_url) {
+          return NextResponse.json(
+            {
+              error:
+                "Cannot activate without a public logo URL. Upload a logo first.",
+            },
+            { status: 400 }
+          );
+        }
+        const schedErr = validateHouseSchedule(
+          existing.starts_at,
+          existing.ends_at
+        );
+        if (schedErr) {
+          return NextResponse.json({ error: schedErr }, { status: 400 });
+        }
       }
 
       if (action === "update") {
@@ -257,7 +290,29 @@ export async function POST(req: NextRequest) {
       }
 
       const row = await updateHousePromotion(body.id!, patch as never, adminCtx);
-      return NextResponse.json({ promotion: row, sourceLabel: "HOUSE PROMOTION — NO BILLING" });
+      revalidateHousePublicSurfaces();
+
+      const actionMessages: Record<string, string> = {
+        activate: "House promotion activated — public sponsor grid refreshed",
+        pause: "House promotion paused — removed from public grid",
+        resume: "House promotion resumed — public sponsor grid refreshed",
+        archive: "House promotion archived — removed from public grid",
+        restore: "House promotion restored to draft",
+        schedule: "House promotion scheduled",
+        update: "House promotion updated",
+      };
+      const eligibleNow = isHouseEligibleNow(row);
+      const alreadyActive =
+        action === "activate" && existing.status === "active";
+      return NextResponse.json({
+        promotion: row,
+        sourceLabel: "HOUSE PROMOTION — NO BILLING",
+        message: alreadyActive
+          ? "Already active — public sponsor grid refreshed"
+          : actionMessages[action] || "House promotion updated",
+        publicEligibleNow: eligibleNow,
+        preferredSlotNumber: row.preferred_slot_number,
+      });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });

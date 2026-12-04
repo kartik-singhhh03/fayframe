@@ -8,6 +8,7 @@ import { listSlotsPublic, releaseExpiredHolds } from "@/lib/sponsors/service";
 import type { BillingCountry } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(req: Request) {
   try {
@@ -20,11 +21,22 @@ export async function GET(req: Request) {
     let house: HousePromotionPublic[] = [];
     try {
       house = await listEligibleHousePromotionsPublic();
-    } catch {
+    } catch (e) {
+      console.error(
+        "[sponsors/slots] house promotions load failed:",
+        e instanceof Error ? e.message : e
+      );
       house = [];
     }
     const merged = mergeHouseIntoSlots(slots, house);
-    return NextResponse.json({ slots: merged });
+    return NextResponse.json(
+      { slots: merged },
+      {
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+        },
+      }
+    );
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to load slots" },

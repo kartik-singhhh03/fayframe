@@ -62,6 +62,30 @@ export async function getHousePromotion(id: string): Promise<HousePromotionRow |
   return (data as HousePromotionRow) || null;
 }
 
+function mapPublicRow(r: Record<string, unknown>): HousePromotionPublic {
+  const preferredRaw = r.preferred_slot_number;
+  const preferredNum =
+    typeof preferredRaw === "number"
+      ? preferredRaw
+      : Number.isFinite(Number(preferredRaw))
+        ? Number(preferredRaw)
+        : null;
+  return {
+    id: String(r.id),
+    brandName: String(r.brand_name),
+    tagline: String(r.tagline),
+    destinationUrl: String(r.destination_url),
+    logoUrl: String(r.logo_public_url || ""),
+    logoAlt: (r.logo_alt as string) || null,
+    preferredSlotNumber:
+      preferredNum != null && preferredNum >= 1 && preferredNum <= 12
+        ? preferredNum
+        : null,
+    sortOrder: Number(r.sort_order) || 100,
+    source: "house" as const,
+  };
+}
+
 export async function listEligibleHousePromotionsPublic(): Promise<
   HousePromotionPublic[]
 > {
@@ -70,19 +94,16 @@ export async function listEligibleHousePromotionsPublic(): Promise<
   const { data: rpcData, error: rpcError } = await supabase.rpc(
     "house_promotions_public_list"
   );
-  if (!rpcError && Array.isArray(rpcData)) {
-    return rpcData.map((r: Record<string, unknown>) => ({
-      id: String(r.id),
-      brandName: String(r.brand_name),
-      tagline: String(r.tagline),
-      destinationUrl: String(r.destination_url),
-      logoUrl: String(r.logo_public_url),
-      logoAlt: (r.logo_alt as string) || null,
-      preferredSlotNumber:
-        typeof r.preferred_slot_number === "number" ? r.preferred_slot_number : null,
-      sortOrder: Number(r.sort_order) || 100,
-      source: "house" as const,
-    }));
+  if (rpcError) {
+    console.error(
+      "[house_promotions] public_list RPC failed:",
+      rpcError.message,
+      rpcError.code
+    );
+  } else if (Array.isArray(rpcData)) {
+    // Trust RPC eligibility (status/window/logo). Map even when empty so callers
+    // can distinguish "none eligible" from "load failed".
+    return rpcData.map((r: Record<string, unknown>) => mapPublicRow(r));
   }
 
   const { data, error } = await supabase

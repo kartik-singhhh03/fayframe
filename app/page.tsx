@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
 import HeroVisual from "@/components/site/hero-visual";
@@ -14,8 +12,10 @@ import BrandSignature from "@/components/site/brand-signature";
 import BrandLogo from "@/components/site/brand-logo";
 import { Button } from "@/components/ui/button";
 import AdSenseSlot from "@/components/ads/adsense-slot";
-import SponsorGridClient from "@/components/sponsors/sponsor-grid-client";
+import SponsorGrid from "@/components/sponsors/sponsor-grid";
 import { TEXT_BEHIND_PRESETS } from "@/constants/text-behind-presets";
+
+export const dynamic = "force-dynamic";
 
 const steps = [
   {
@@ -120,8 +120,8 @@ export default function LandingPage() {
       {/* Compact Text Behind before/after showcase */}
       <TextBehindShowcase />
 
-      {/* Sponsors — independent of image showcases */}
-      <SponsorGridClient />
+      {/* Sponsors — server-rendered paid + house merge (no client fetch cache gap) */}
+      <SponsorGrid />
 
       <TrueDepthShowcase />
       <RemoveBgShowcase />

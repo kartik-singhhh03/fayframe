@@ -14,10 +14,18 @@ export default function SponsorGridClient() {
   const [slots, setSlots] = useState<SlotWithHouse[]>([]);
 
   useEffect(() => {
-    fetch("/api/sponsors/slots")
+    let cancelled = false;
+    fetch("/api/sponsors/slots", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => setSlots(d.slots || []))
-      .catch(() => setSlots([]));
+      .then((d) => {
+        if (!cancelled) setSlots(Array.isArray(d.slots) ? d.slots : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSlots([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

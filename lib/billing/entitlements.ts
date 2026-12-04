@@ -6,7 +6,21 @@ export function createServiceSupabase() {
   if (!url || !key) {
     throw new Error("Supabase service credentials are not configured");
   }
-  return createClient(url, key);
+  // Next.js App Router patches fetch() with a Data Cache. Supabase RPC/list
+  // GETs were returning stale empty house_promotions results after activation.
+  return createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+    global: {
+      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+        fetch(input, {
+          ...init,
+          cache: "no-store",
+        }),
+    },
+  });
 }
 
 export async function hasProcessedBillingEvent(eventId: string) {
