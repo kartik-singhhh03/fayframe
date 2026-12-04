@@ -20,6 +20,7 @@ import Authenticate from "@/components/authenticate";
 import { Button } from "@/components/ui/button";
 import PayDialog from "@/components/pay-dialog";
 import ToolSwitcher from "@/components/site/tool-switcher";
+import BrandLogo from "@/components/site/brand-logo";
 import BottomSheet from "@/components/ui/bottom-sheet";
 import { Profile } from "@/types";
 import { SceneProvider, useScene } from "@/lib/editor/scene-context";
@@ -235,8 +236,7 @@ function StudioWorkspace({
       <header className="hidden items-center justify-between gap-3 border-b border-border px-4 py-3 md:flex lg:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" className="ff-brand shrink-0 text-base">
-            <span className="ff-brand-mark" aria-hidden />
-            Fayframe
+            <BrandLogo variant="auto" size="sm" />
           </Link>
           <ToolSwitcher />
         </div>
@@ -629,9 +629,11 @@ function StudioGate() {
         />
       </Suspense>
       {!isLocalEditor && currentUser.id === "guest" && (
-        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-4 md:right-4">
+        /* Mobile: above bottom tab bar. Desktop: bottom-left of canvas so it
+           does not cover the inspector style grid. */
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-end p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:justify-start md:p-4 md:pb-4">
           <Button
-            className="min-h-11"
+            className="pointer-events-auto min-h-11 shadow-md"
             variant="outline"
             onClick={() => setShowAuth(true)}
           >

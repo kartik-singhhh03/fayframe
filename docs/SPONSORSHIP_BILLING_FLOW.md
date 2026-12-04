@@ -15,7 +15,11 @@ approve
 
 advertiser opens payment link
   → server revalidates approval, deadline, slot, product, pricing
-  → Dodo checkoutSessions.create (metadata.kind=sponsorship)
+  → Dodo checkoutSessions.create
+      product_cart = DODO_SPONSOR_PRODUCT_ID
+      discount_codes = [DODO_SPONSOR_LAUNCH_DISCOUNT_CODE] (FAYFRAMEFIRST)
+      feature_flags.allow_discount_code = false
+      metadata.kind = sponsorship
   → checkout_pending
 
 webhook payment/subscription success (signed)

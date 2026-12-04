@@ -8,6 +8,7 @@ import UserProvider from "@/providers/UserProvider";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import AdSenseScript from "@/components/ads/adsense-script";
+import { getAdSenseConfig } from "@/lib/ads/adsense-config";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
 
@@ -40,6 +41,7 @@ const body = localFont({
 });
 
 const site = getSiteUrl();
+const adsense = getAdSenseConfig();
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
@@ -54,13 +56,44 @@ export const metadata: Metadata = {
     type: "website",
     siteName: SITE_NAME,
     locale: "en_US",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: `${SITE_NAME} — Make every frame stand out`,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
+    images: ["/og-image.png"],
   },
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/brand/icons/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/icons/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    other: [
+      {
+        rel: "mask-icon",
+        url: "/brand/logo/logo-symbol.svg",
+      },
+    ],
   },
+  manifest: "/manifest.webmanifest",
+
+  // Site verification only — does not enable ad serving.
+  ...(adsense.canVerifySite && adsense.account
+    ? {
+        other: {
+          "google-adsense-account": adsense.account,
+        },
+      }
+    : {}),
 };
 
 export const viewport: Viewport = {

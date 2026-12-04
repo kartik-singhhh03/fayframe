@@ -2,75 +2,57 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const STORAGE_KEY = "ff.presence.browserId";
-const HEARTBEAT_MS = 45_000;
-const POLL_MS = 30_000;
-const HIDDEN_HEARTBEAT_MS = 180_000;
+const HEARTBEAT_MS = 30_000;
+const DEMO_MIN_MS = 2_000;
+const DEMO_MAX_MS = 6_000;
 
-type PresenceState =
-  | { status: "loading" }
-  | { status: "unavailable" }
-  | { status: "ready"; count: number }
-  | { status: "demo"; count: number };
+type Mode = "demo_preview" | "live_count" | "loading";
 
-function createBrowserId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === "x" ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+function randomInt(min: number, max: number) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-function getBrowserSessionId(): string {
-  try {
-    const existing = localStorage.getItem(STORAGE_KEY);
-    if (
-      existing &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        existing
-      )
-    ) {
-      return existing;
+function nextDemoValue(prev: number | null): number {
+  let next = randomInt(1, 100);
+  if (prev != null) {
+    let guard = 0;
+    while (next === prev && guard < 8) {
+      next = randomInt(1, 100);
+      guard++;
     }
-    const next = createBrowserId();
-    localStorage.setItem(STORAGE_KEY, next);
-    return next;
-  } catch {
-    return createBrowserId();
   }
+  return next;
 }
 
-function useDemoPresence(): boolean {
-  return (
-    process.env.NODE_ENV === "development" &&
-    process.env.NEXT_PUBLIC_PRESENCE_DEMO === "1"
-  );
+function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * Homepage activity badge.
+ * - demo_preview (default): animated random 1–100 “People Using” (not real analytics).
+ * - live_count: real backend active visitor count (admin-toggled).
+ */
 export default function LiveActivity() {
-  const demo = useDemoPresence();
-  const [state, setState] = useState<PresenceState>({ status: "loading" });
-  const [displayCount, setDisplayCount] = useState<number | null>(null);
-  const sessionIdRef = useRef<string | null>(null);
-  const visibleRef = useRef(true);
+  const [mode, setMode] = useState<Mode>("loading");
+  const [value, setValue] = useState<number | null>(null);
+  const [liveUnavailable, setLiveUnavailable] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const valueRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (demo) {
-      setState({ status: "demo", count: 12 });
-      setDisplayCount(12);
-      return;
-    }
+    setMounted(true);
+  }, []);
 
-    sessionIdRef.current = getBrowserSessionId();
+  // Heartbeat (identity via HttpOnly cookie set by server)
+  useEffect(() => {
+    if (!mounted) return;
     let cancelled = false;
-    let heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const sendHeartbeat = async () => {
-      if (!sessionIdRef.current || cancelled) return;
+    const beat = async () => {
+      if (cancelled) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         return;
       }
@@ -78,102 +60,219 @@ export default function LiveActivity() {
         await fetch("/api/presence/heartbeat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sessionIdRef.current }),
+          body: "{}",
+          credentials: "same-origin",
           keepalive: true,
         });
       } catch {
-        // Network blips are fine — sessions expire server-side.
+        /* non-fatal */
       }
     };
 
-    const scheduleHeartbeat = () => {
-      if (heartbeatTimer) clearTimeout(heartbeatTimer);
-      const delay =
-        typeof document !== "undefined" && document.visibilityState === "hidden"
-          ? HIDDEN_HEARTBEAT_MS
-          : HEARTBEAT_MS;
-      heartbeatTimer = setTimeout(async () => {
-        await sendHeartbeat();
-        if (!cancelled) scheduleHeartbeat();
-      }, delay);
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        await beat();
+        if (!cancelled) schedule();
+      }, HEARTBEAT_MS);
     };
 
-    const fetchCount = async () => {
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        void beat();
+        schedule();
+      } else if (timer) {
+        clearTimeout(timer);
+      }
+    };
+
+    void beat();
+    schedule();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [mounted]);
+
+  // Resolve display mode + values
+  useEffect(() => {
+    if (!mounted) return;
+    let cancelled = false;
+    let demoTimer: ReturnType<typeof setTimeout> | null = null;
+    let livePoll: ReturnType<typeof setInterval> | null = null;
+
+    const clearDemo = () => {
+      if (demoTimer) clearTimeout(demoTimer);
+      demoTimer = null;
+    };
+
+    const runDemo = () => {
+      setMode("demo_preview");
+      setLiveUnavailable(false);
+      const seed = nextDemoValue(null);
+      valueRef.current = seed;
+      setValue(seed);
+
+      if (prefersReducedMotion()) return;
+
+      const tick = () => {
+        if (cancelled) return;
+        if (document.visibilityState === "hidden") {
+          demoTimer = setTimeout(tick, DEMO_MIN_MS);
+          return;
+        }
+        const next = nextDemoValue(valueRef.current);
+        valueRef.current = next;
+        setValue(next);
+        const delay = randomInt(DEMO_MIN_MS, DEMO_MAX_MS);
+        demoTimer = setTimeout(tick, delay);
+      };
+      demoTimer = setTimeout(tick, randomInt(DEMO_MIN_MS, DEMO_MAX_MS));
+    };
+
+    const fetchLive = async () => {
       try {
-        const res = await fetch("/api/presence/count", { cache: "no-store" });
+        const res = await fetch("/api/presence/count", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
         if (!res.ok) {
-          if (!cancelled) setState({ status: "unavailable" });
+          if (!cancelled) {
+            setMode("live_count");
+            setLiveUnavailable(true);
+            setValue(null);
+          }
           return;
         }
         const data = (await res.json()) as {
+          mode?: string;
           available?: boolean;
-          count?: number;
+          count?: number | null;
         };
         if (cancelled) return;
-        if (!data.available || typeof data.count !== "number") {
-          setState({ status: "unavailable" });
+
+        if (data.mode === "demo_preview" || data.count == null) {
+          clearDemo();
+          runDemo();
           return;
         }
-        const next = Math.max(0, Math.floor(data.count));
-        setState({ status: "ready", count: next });
-        setDisplayCount((prev) => (prev === next ? prev : next));
+
+        clearDemo();
+        setMode("live_count");
+        if (!data.available || typeof data.count !== "number") {
+          setLiveUnavailable(true);
+          setValue(null);
+          return;
+        }
+        setLiveUnavailable(false);
+        const n = Math.max(0, Math.floor(data.count));
+        valueRef.current = n;
+        setValue(n);
       } catch {
-        if (!cancelled) setState({ status: "unavailable" });
+        if (!cancelled) {
+          setMode("live_count");
+          setLiveUnavailable(true);
+          setValue(null);
+        }
       }
     };
 
-    const onVisibility = () => {
-      visibleRef.current = document.visibilityState === "visible";
-      if (document.visibilityState === "visible") {
-        void sendHeartbeat().then(fetchCount);
-        scheduleHeartbeat();
-      } else if (heartbeatTimer) {
-        clearTimeout(heartbeatTimer);
-        scheduleHeartbeat();
+    // Initial: ask server which mode; demo until proven live.
+    void (async () => {
+      try {
+        const res = await fetch("/api/presence/count", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        const data = (await res.json()) as {
+          mode?: string;
+          available?: boolean;
+          count?: number | null;
+        };
+        if (cancelled) return;
+        if (data.mode === "live_count") {
+          setMode("live_count");
+          if (data.available && typeof data.count === "number") {
+            setLiveUnavailable(false);
+            setValue(Math.max(0, Math.floor(data.count)));
+          } else {
+            setLiveUnavailable(true);
+            setValue(null);
+          }
+          livePoll = setInterval(() => {
+            if (document.visibilityState === "visible") void fetchLive();
+          }, 30_000);
+        } else {
+          runDemo();
+        }
+      } catch {
+        if (!cancelled) runDemo();
       }
-    };
+    })();
 
-    void sendHeartbeat().then(fetchCount);
-    scheduleHeartbeat();
-    pollTimer = setInterval(() => {
-      if (document.visibilityState === "visible") void fetchCount();
-    }, POLL_MS);
-    document.addEventListener("visibilitychange", onVisibility);
+    const onVis = () => {
+      /* demo tick / live poll already gate on visibility */
+    };
+    document.addEventListener("visibilitychange", onVis);
 
     return () => {
       cancelled = true;
-      if (heartbeatTimer) clearTimeout(heartbeatTimer);
-      if (pollTimer) clearInterval(pollTimer);
-      document.removeEventListener("visibilitychange", onVisibility);
+      clearDemo();
+      if (livePoll) clearInterval(livePoll);
+      document.removeEventListener("visibilitychange", onVis);
     };
-  }, [demo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
 
   const showNumber =
-    (state.status === "ready" || state.status === "demo") &&
-    displayCount !== null &&
-    displayCount > 0;
+    mounted &&
+    value != null &&
+    value > 0 &&
+    !(mode === "live_count" && liveUnavailable);
 
   const label =
-    state.status === "demo"
-      ? "Demo activity"
-      : showNumber
-        ? "online on Fayframe"
-        : "Ready for creators";
+    !mounted || mode === "loading"
+      ? "People Using"
+      : mode === "live_count"
+        ? liveUnavailable
+          ? "Activity unavailable"
+          : "Active visitors"
+        : "People Using";
+
+  const aria =
+    mode === "demo_preview" && showNumber
+      ? `Activity preview: ${value} people using`
+      : mode === "live_count" && showNumber
+        ? `${value} active visitors`
+        : label;
 
   return (
     <div
       className="ff-live-activity"
       role="status"
       aria-live="polite"
-      data-state={state.status}
+      aria-label={aria}
+      data-mode={mode}
+      data-preview={mode === "demo_preview" ? "true" : "false"}
     >
       <span className="ff-live-dot" aria-hidden="true" />
-      {showNumber ? (
-        <span className="ff-live-count" key={displayCount}>
-          {displayCount}
-        </span>
-      ) : null}
       <span className="ff-live-label">{label}</span>
+      {showNumber ? (
+        <>
+          <span className="ff-live-sep" aria-hidden="true">
+            ·
+          </span>
+          <span
+            className="ff-live-count tabular-nums"
+            key={value}
+            style={{ minWidth: "2ch", display: "inline-block", textAlign: "center" }}
+          >
+            {value}
+          </span>
+        </>
+      ) : null}
     </div>
   );
 }

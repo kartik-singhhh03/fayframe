@@ -12,12 +12,22 @@ Never commit real secrets. Copy names from `.env.example`.
 
 ## Variable groups
 
+### Absolute URLs (emails + redirects)
+- **`APP_BASE_URL`** (server) — single source of truth for sponsorship emails, admin links, and billing return URLs
+  - Local: `http://localhost:3010`
+  - Preview: set to the preview origin, or omit and rely on `VERCEL_URL`
+  - Production: **`https://fayframe.com`** (required; localhost is rejected when `VERCEL_ENV=production`)
+- Never trust the request `Host` header for absolute links
+
 ### Public (`NEXT_PUBLIC_*`) — **required on Preview + Production**
 Without these, `next build` used to crash during SSG; the app now prerenders with placeholders, but **auth/Google sign-in will not work** until they are set for that Vercel environment.
 
-- `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_APP_URL` — canonical origin per environment (no localhost in Production)
+- `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_APP_URL` — fallback origins when `APP_BASE_URL` is unset (no localhost in Production)
 - `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — assign to **Preview** and **Production** in Vercel → Settings → Environment Variables
-- `NEXT_PUBLIC_ADSENSE_CLIENT` (optional)
+- `NEXT_PUBLIC_ADSENSE_ENABLED` — **false** until Google approval + real unit IDs + CMP ready
+- `NEXT_PUBLIC_ADSENSE_CLIENT` / `NEXT_PUBLIC_ADSENSE_SLOT` — real AdSense IDs only (never placeholders)
+- `NEXT_PUBLIC_ADSENSE_ACCOUNT` — optional verification meta (`google-adsense-account`); defaults to CLIENT
+- `NEXT_PUBLIC_ADSENSE_CMP_READY` — **false** until a Google-certified CMP (IAB TCF) is live
 - `NEXT_PUBLIC_LOCAL_EDITOR` — **false** in Preview/Production
 - `NEXT_PUBLIC_PRESENCE_DEMO` — never set in Production
 
@@ -59,4 +69,6 @@ Preview deployments need either a wildcard pattern Supabase supports or a fixed 
 - [ ] Preview and Production secrets are different
 - [ ] Live Dodo gates remain false until approved
 - [ ] No Production secret is pasted into Preview
-- [ ] `NEXT_PUBLIC_APP_URL` matches the deployment host
+- [ ] `APP_BASE_URL` is `https://fayframe.com` on Production
+- [ ] Preview `APP_BASE_URL` / `VERCEL_URL` is not localhost
+- [ ] `NEXT_PUBLIC_APP_URL` matches the deployment host (or matches `APP_BASE_URL`)

@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import {
+  getAdSenseConfig,
+  normalizeAdSenseSlot,
+} from "@/lib/ads/adsense-config";
 
 declare global {
   interface Window {
@@ -9,16 +13,19 @@ declare global {
 }
 
 interface AdSenseSlotProps {
+  /** Optional override; otherwise NEXT_PUBLIC_ADSENSE_SLOT. */
   slot?: string;
   format?: string;
   className?: string;
-  /** Content / SEO pages only — never beside upload/export controls. */
-  placement: "landing" | "seo" | "tutorial" | "dashboard-rail";
+  /** Homepage landing placement only. */
+  placement: "landing";
 }
 
 /**
- * Preserves the existing AdSense publisher client while isolating placements
- * away from critical editor controls.
+ * Homepage Display Ad unit.
+ *
+ * Renders nothing (zero vertical space) unless ads are fully allowed to serve.
+ * Does not invent publisher/slot IDs. Does not reserve min-height placeholders.
  */
 export default function AdSenseSlot({
   slot,
@@ -26,37 +33,50 @@ export default function AdSenseSlot({
   className,
   placement,
 }: AdSenseSlotProps) {
-  const client =
-    process.env.NEXT_PUBLIC_ADSENSE_CLIENT || "ca-pub-1609710199882100";
+  const config = getAdSenseConfig();
+  const resolvedSlot =
+    normalizeAdSenseSlot(slot) || config.slot;
+  const canRender =
+    config.canServeAds && Boolean(config.client) && Boolean(resolvedSlot);
+
+  const insRef = useRef<HTMLModElement>(null);
+  const pushedRef = useRef(false);
 
   useEffect(() => {
-    const nodes = document.querySelectorAll("ins.adsbygoogle");
-    const uninitialized = Array.from(nodes).filter(
-      (el) => !(el as HTMLElement).dataset.adsbygoogleStatus
-    );
-    if (uninitialized.length === 0) return;
+    if (!canRender) return;
+    if (typeof window === "undefined") return;
+    const el = insRef.current;
+    if (!el || pushedRef.current) return;
+    // Avoid double-push on React Strict Mode remounts within the same element.
+    if (el.dataset.adsInitialized === "1") {
+      pushedRef.current = true;
+      return;
+    }
+    el.dataset.adsInitialized = "1";
+    pushedRef.current = true;
     try {
       (window.adsbygoogle = window.adsbygoogle || []).push({});
     } catch {
-      // Ad blockers / already-filled slots / missing IDs are non-fatal.
+      // Ad blockers / already-filled / missing script are non-fatal.
     }
-  }, [placement, slot]);
+  }, [canRender, placement, resolvedSlot]);
 
-  if (placement === "dashboard-rail" && !slot) {
+  if (!canRender || !config.client || !resolvedSlot) {
     return null;
   }
 
   return (
     <aside
-      className={className}
+      className={`ff-adsense-slot ${className ?? ""}`.trim()}
       aria-label="Advertisement"
       data-ad-placement={placement}
     >
       <ins
-        className="adsbygoogle"
+        ref={insRef}
+        className="adsbygoogle block"
         style={{ display: "block" }}
-        data-ad-client={client}
-        data-ad-slot={slot || ""}
+        data-ad-client={config.client}
+        data-ad-slot={resolvedSlot}
         data-ad-format={format}
         data-full-width-responsive="true"
       />

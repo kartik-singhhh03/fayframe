@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -13,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import BottomSheet from "@/components/ui/bottom-sheet";
 import ToolSwitcher from "@/components/site/tool-switcher";
+import BrandLogo from "@/components/site/brand-logo";
 import MaskEditor from "@/components/studio/mask-editor";
 import {
   CUTOUT_EXPORT_SIZES,
@@ -76,8 +78,13 @@ export default function RemoveBgWorkspace({
   const [exportBytes, setExportBytes] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [portalReady, setPortalReady] = useState(false);
 
   const activeCutout = refinedUrl || cutoutUrl;
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -408,17 +415,18 @@ export default function RemoveBgWorkspace({
         </p>
       )}
 
-      {originalUrl && (
+      {originalUrl &&
+        portalReady &&
+        createPortal(
         <div
-          className="fixed inset-0 z-50 flex flex-col bg-background"
+          className="fixed inset-0 z-[100] flex flex-col bg-background"
           role="dialog"
           aria-modal="true"
           aria-label="Remove background editor"
         >
           <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5 sm:gap-3 sm:px-5">
             <Link href="/" className="ff-brand shrink-0 text-base">
-              <span className="ff-brand-mark" aria-hidden />
-              <span className="hidden sm:inline">Fayframe</span>
+              <BrandLogo variant="auto" size="sm" />
             </Link>
             <ToolSwitcher size="compact" className="min-w-0 flex-1 justify-center sm:flex-none" />
             <Button
@@ -708,20 +716,21 @@ export default function RemoveBgWorkspace({
             )}
             {mobileTab === "export" && exportPanel}
           </BottomSheet>
-        </div>
-      )}
 
-      {maskOpen && cutoutUrl && (
-        <MaskEditor
-          originalCutoutUrl={cutoutUrl}
-          workingCutoutUrl={refinedUrl}
-          onClose={() => setMaskOpen(false)}
-          onApply={(dataUrl) => {
-            setRefinedUrl(dataUrl);
-            setMaskOpen(false);
-          }}
-        />
-      )}
+          {maskOpen && cutoutUrl && (
+            <MaskEditor
+              originalCutoutUrl={cutoutUrl}
+              workingCutoutUrl={refinedUrl}
+              onClose={() => setMaskOpen(false)}
+              onApply={(dataUrl) => {
+                setRefinedUrl(dataUrl);
+                setMaskOpen(false);
+              }}
+            />
+          )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

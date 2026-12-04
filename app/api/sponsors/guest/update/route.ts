@@ -6,7 +6,11 @@ import {
   sponsorAccessTokensEqual,
 } from "@/lib/sponsors/access-token";
 import { buildAdminReviewUrl } from "@/lib/sponsors/access-token";
-import { adminNotifyEmails, sendSponsorMail } from "@/lib/sponsors/mail";
+import {
+  adminNotifyEmails,
+  sendSponsorMail,
+  sponsorMailHtml,
+} from "@/lib/sponsors/mail";
 import { serviceDb, transitionApplication } from "@/lib/sponsors/service";
 import {
   validateBrandName,
@@ -101,18 +105,24 @@ export async function POST(req: Request) {
     const admins = adminNotifyEmails();
     if (admins.length) {
       try {
+        const reviewUrl = buildAdminReviewUrl(applicationId);
+        const resubmitLines = [
+          "An advertiser resubmitted after requested changes.",
+          `Brand: ${brandName.trim()}`,
+          `Slot: ${String(row.slot_number).padStart(2, "0")}`,
+          `Email: ${row.contact_email}`,
+          "",
+          "Review:",
+          reviewUrl,
+        ];
         await sendSponsorMail({
           to: admins,
           subject: `Updated Fayframe sponsorship request — ${brandName.trim()}`,
-          text: [
-            "An advertiser resubmitted after requested changes.",
-            `Brand: ${brandName.trim()}`,
-            `Slot: ${String(row.slot_number).padStart(2, "0")}`,
-            `Email: ${row.contact_email}`,
-            "",
-            "Review:",
-            buildAdminReviewUrl(applicationId),
-          ].join("\n"),
+          text: resubmitLines.join("\n"),
+          html: sponsorMailHtml({
+            lines: resubmitLines.slice(0, -2),
+            cta: { label: "Open admin review", href: reviewUrl },
+          }),
         });
       } catch (e) {
         console.error("resubmit admin mail failed", e);

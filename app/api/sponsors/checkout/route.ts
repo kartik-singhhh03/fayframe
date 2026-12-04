@@ -10,6 +10,7 @@ import {
   setSponsorAccessCookie,
   sponsorAccessTokensEqual,
 } from "@/lib/sponsors/access-token";
+import { absoluteAppUrl } from "@/lib/app-base-url";
 import {
   getSponsorLaunchDiscountCode,
   getSponsorProductId,
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             error:
-              "Live sponsor checkout is gated (DODO_SPONSOR_LIVE_ENABLED / DODO_LIVE_CHECKOUT_ENABLED). Use test_mode until clearance.",
+              "Sponsorship checkout is temporarily unavailable while billing setup is being finalized.",
           },
           { status: 403 }
         );
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "DODO_SPONSOR_PRODUCT_ID is not configured. Create the sponsorship product in Dodo and set the env var.",
+            "Sponsorship checkout is temporarily unavailable. Please try again later.",
         },
         { status: 500 }
       );
@@ -222,11 +223,9 @@ export async function POST(req: Request) {
 
     await transitionApplication(applicationId, "checkout_pending");
 
-    const site =
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      "http://localhost:3000";
-    const returnUrl = `${site}/advertise/status?checkout=success&application=${applicationId}`;
+    const returnUrl = absoluteAppUrl(
+      `/advertise/status?checkout=success&application=${encodeURIComponent(applicationId)}`
+    );
 
     const client = getDodoClient();
     const discount = getSponsorLaunchDiscountCode();
@@ -240,6 +239,13 @@ export async function POST(req: Request) {
           email,
       },
       return_url: returnUrl,
+      // Pre-apply founding discount; hide the field so customers cannot swap codes.
+      ...(discount
+        ? {
+            discount_codes: [discount],
+            feature_flags: { allow_discount_code: false },
+          }
+        : {}),
       metadata: {
         kind: "sponsorship",
         product_kind: "sponsorship",

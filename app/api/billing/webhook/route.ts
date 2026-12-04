@@ -112,6 +112,23 @@ export async function POST(req: Request) {
           currentPeriodEnd: (data.next_billing_date as string) || null,
           cancelAtPeriodEnd: Boolean(data.cancel_at_next_billing_date),
         });
+        // Attribute conversion only when checkout metadata carried a campaign id.
+        const promoCampaignId = metadata?.promo_campaign_id;
+        if (typeof promoCampaignId === "string" && promoCampaignId) {
+          try {
+            const { recordPromoEvent } = await import(
+              "@/lib/promo-campaigns/service"
+            );
+            await recordPromoEvent({
+              campaignId: promoCampaignId,
+              eventType: "conversion",
+              userId,
+              meta: { source: "dodo_webhook", eventType },
+            });
+          } catch {
+            /* analytics must not break entitlement */
+          }
+        }
         break;
       }
       case "subscription.cancelled":

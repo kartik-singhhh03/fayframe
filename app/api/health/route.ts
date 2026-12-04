@@ -12,6 +12,10 @@ export async function GET() {
   const hasDodo = Boolean(process.env.DODO_PAYMENTS_API_KEY);
   const livePro = process.env.DODO_LIVE_CHECKOUT_ENABLED === "true";
   const liveSponsor = process.env.DODO_SPONSOR_LIVE_ENABLED === "true";
+  const envMode = process.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode";
+  // Test mode may create checkouts; live mode requires the live gate.
+  const proCheckoutAvailable =
+    hasDodo && (envMode !== "live_mode" || livePro);
 
   return NextResponse.json(
     {
@@ -23,6 +27,7 @@ export async function GET() {
         dodoConfigured: hasDodo,
         liveProCheckout: livePro,
         liveSponsorCheckout: liveSponsor,
+        proCheckoutAvailable,
       },
     },
     {

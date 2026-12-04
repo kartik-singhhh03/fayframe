@@ -10,13 +10,17 @@ export type SponsorCardData = {
   brandName: string;
   tagline: string;
   logoUrl: string;
+  logoAlt?: string | null;
+  /** Paid advertiser vs internal house promotion */
+  source?: "paid" | "house";
+  destinationUrl?: string;
 };
 
 type Variant = "desktop" | "mobile" | "compact";
 
 /**
  * Shared production + preview renderer for sponsor placements.
- * Always shows a Sponsored disclosure. Clicks go through /go/sponsor/[id].
+ * Paid → SPONSORED. House → FEATURED BY FAYFRAME.
  */
 export default function SponsorCard({
   sponsor,
@@ -35,66 +39,97 @@ export default function SponsorCard({
   onImpression?: () => void;
 }) {
   const seen = useRef(false);
+  const isHouse = sponsor.source === "house";
+
   useEffect(() => {
-    if (preview || seen.current) return;
+    if (preview || seen.current || isHouse) return;
     seen.current = true;
     onImpression?.();
-    // Fire-and-forget impression beacon
     void fetch("/api/sponsors/impression", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ applicationId: sponsor.id, placement }),
       keepalive: true,
     }).catch(() => undefined);
-  }, [preview, sponsor.id, placement, onImpression]);
+  }, [preview, sponsor.id, placement, onImpression, isHouse]);
 
   const href = preview
     ? undefined
-    : `/go/sponsor/${sponsor.id}?placement=${placement}`;
+    : isHouse
+      ? sponsor.destinationUrl
+      : `/go/sponsor/${sponsor.id}?placement=${placement}`;
 
-  const inner = (
-    <>
-      <span className="absolute left-2 top-2 text-[10px] font-semibold tabular-nums text-sage-dark/70">
-        {String(sponsor.slotNumber).padStart(2, "0")}
-      </span>
-      <span className="absolute right-2 top-2 rounded bg-surface-sage px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-forest">
-        Sponsored
-      </span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={sponsor.logoUrl || "/placeholder-logo.png"}
-        alt=""
-        width={128}
-        height={128}
-        className={cn(
-          "object-contain",
-          variant === "mobile"
-            ? "h-12 w-12 shrink-0 rounded-md"
-            : "mx-auto h-16 w-16 rounded-lg"
-        )}
-      />
-      <div className={cn(variant === "mobile" ? "min-w-0 text-left" : "text-center")}>
-        <p className="truncate text-sm font-semibold text-forest">
-          {sponsor.brandName || "Your brand"}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {sponsor.tagline || "Your tagline"}
-        </p>
-      </div>
-    </>
-  );
+  const slotLabel = String(sponsor.slotNumber).padStart(2, "0");
+  const brand = sponsor.brandName || "Your brand";
+  const tagline = sponsor.tagline || "Your tagline";
+  const badge = isHouse ? "Featured by Fayframe" : "Sponsored";
 
   const shellClass = cn(
-    "relative flex overflow-hidden rounded-xl border border-border bg-white shadow-sm transition hover:border-sage",
+    "relative overflow-hidden rounded-xl border border-border bg-white shadow-sm transition hover:border-sage",
     variant === "mobile"
-      ? "min-h-[4.5rem] items-center gap-3 px-3 py-2.5"
-      : "min-h-[9.5rem] flex-col items-center justify-center gap-2 px-3 py-4",
+      ? "min-h-[4.75rem] p-2.5"
+      : "flex min-h-[9.5rem] flex-col items-center justify-center gap-2 px-3 py-4",
     className
   );
 
+  const badgeClass = cn(
+    "absolute right-2 top-2 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider",
+    isHouse
+      ? "bg-forest/10 text-forest"
+      : "bg-surface-sage text-forest"
+  );
+
+  const inner =
+    variant === "mobile" ? (
+      <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 pr-16">
+        <span className="w-6 shrink-0 self-center text-center text-[10px] font-semibold tabular-nums leading-none text-sage-dark/70">
+          {slotLabel}
+        </span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={sponsor.logoUrl || "/placeholder-logo.png"}
+          alt={sponsor.logoAlt || ""}
+          width={48}
+          height={48}
+          className="h-12 w-12 shrink-0 rounded-md object-contain"
+        />
+        <div className="min-w-0 text-left">
+          <p className="truncate text-sm font-semibold leading-snug text-forest">
+            {brand}
+          </p>
+          <p className="truncate text-xs leading-snug text-muted-foreground">
+            {tagline}
+          </p>
+        </div>
+        <span className={badgeClass}>{badge}</span>
+      </div>
+    ) : (
+      <>
+        <span className="absolute left-2 top-2 text-[10px] font-semibold tabular-nums text-sage-dark/70">
+          {slotLabel}
+        </span>
+        <span className={badgeClass}>{badge}</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={sponsor.logoUrl || "/placeholder-logo.png"}
+          alt={sponsor.logoAlt || ""}
+          width={128}
+          height={128}
+          className="mx-auto h-16 w-16 rounded-lg object-contain"
+        />
+        <div className="min-w-0 px-1 text-center">
+          <p className="truncate text-sm font-semibold text-forest">{brand}</p>
+          <p className="truncate text-xs text-muted-foreground">{tagline}</p>
+        </div>
+      </>
+    );
+
   if (preview || !href) {
     return (
-      <div className={shellClass} aria-label={`Sponsored preview ${sponsor.brandName}`}>
+      <div
+        className={shellClass}
+        aria-label={`${badge} preview ${brand}`}
+      >
         {inner}
       </div>
     );
@@ -104,9 +139,13 @@ export default function SponsorCard({
     <a
       href={href}
       target="_blank"
-      rel="sponsored nofollow noopener noreferrer"
+      rel={
+        isHouse
+          ? "noopener noreferrer"
+          : "sponsored nofollow noopener noreferrer"
+      }
       className={shellClass}
-      aria-label={`Sponsored: ${sponsor.brandName} — ${sponsor.tagline}`}
+      aria-label={`${badge}: ${brand} — ${tagline}`}
     >
       {inner}
     </a>

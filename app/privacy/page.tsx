@@ -45,9 +45,34 @@ export default function PrivacyPage() {
         </p>
         <h2 className="text-xl text-foreground">Analytics and ads</h2>
         <p>
-          Vercel Analytics / Speed Insights and Google AdSense may set cookies or
-          collect usage metrics on marketing pages. Ads are not placed on the
-          main editor canvas, upload CTA, download controls, or checkout.
+          Vercel Analytics / Speed Insights may collect aggregated usage metrics.
+          Google AdSense advertising on Fayframe is disabled by default. When
+          advertising is enabled, a Display Ad unit may appear only on the
+          homepage between the closing call-to-action and the brand signature —
+          not on editor canvases, upload/download controls, pricing checkout, or
+          account pages. Ads are not Auto Ads site-wide.
+        </p>
+        <p>
+          For visitors in the European Economic Area (EEA), the United Kingdom,
+          and Switzerland, personalized ads require a Google-certified consent
+          management platform (CMP) that supports the IAB Transparency and
+          Consent Framework (TCF). Fayframe does not treat this privacy policy
+          alone as consent. Until a certified CMP is integrated and declared
+          ready, Fayframe will not load the AdSense script or request ads.
+          Non-personalized or region-gated serving will follow Google&apos;s and
+          applicable legal requirements once CMP handling is in place.
+        </p>
+        <h2 className="text-xl text-foreground">Short-lived activity measurement</h2>
+        <p>
+          Fayframe may store a short-lived, opaque first-party visitor identifier
+          (HttpOnly cookie) and hashed heartbeat timestamps to estimate how many
+          browsers are active in the last five minutes. We do not store raw IP
+          addresses for this feature, and we do not use the public homepage
+          “People Using” demo animation as analytics. Hashed presence records are
+          deleted after a short retention window (typically within 48 hours).
+          Administrators can view aggregate active counts; the public site may
+          show either an activity preview or the live aggregate, depending on an
+          admin setting.
         </p>
         <h2 className="text-xl text-foreground">Contact</h2>
         <p>

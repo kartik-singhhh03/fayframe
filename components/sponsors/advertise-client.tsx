@@ -314,13 +314,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
               >
                 Prefer email?
               </a>
-            ) : (
-              <p className="max-w-xs text-right text-xs text-muted-foreground">
-                Prefer email? Set{" "}
-                <code className="rounded bg-surface px-1">SPONSOR_CONTACT_EMAIL</code>{" "}
-                to enable a mailto request template.
-              </p>
-            )}
+            ) : null}
           </div>
           <p className="text-sm text-muted-foreground">
             Submit your brand for review. You&apos;ll receive a payment link by
@@ -335,7 +329,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
               </span>
             </span>
             <input
-              className="min-h-11 rounded-md border border-border bg-background px-3"
+              className="ff-form-control"
               maxLength={16}
               value={brandName}
               onChange={(e) => setBrandName(e.target.value)}
@@ -348,7 +342,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
               <span>{tagline.length}/25</span>
             </span>
             <input
-              className="min-h-11 rounded-md border border-border bg-background px-3"
+              className="ff-form-control"
               maxLength={25}
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
@@ -358,7 +352,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
           <label className="grid gap-1.5 text-sm">
             <span className="text-muted-foreground">Link (https only)</span>
             <input
-              className="min-h-11 rounded-md border border-border bg-background px-3"
+              className="ff-form-control"
               value={destinationUrl}
               onChange={(e) => setDestinationUrl(e.target.value)}
               placeholder="https://yourbrand.com"
@@ -370,6 +364,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
             </span>
             <input
               type="file"
+              className="ff-form-file max-w-full"
               accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
               onChange={(e) => onLogo(e.target.files?.[0])}
             />
@@ -386,7 +381,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
             <span className="text-muted-foreground">Your email</span>
             <input
               type="email"
-              className="min-h-11 rounded-md border border-border bg-background px-3"
+              className="ff-form-control"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@yourbrand.com"
@@ -395,7 +390,7 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
           <label className="grid gap-1.5 text-sm">
             <span className="text-muted-foreground">Anything else (optional)</span>
             <textarea
-              className="min-h-[6rem] rounded-md border border-border bg-background px-3 py-2"
+              className="ff-form-control min-h-[6rem] py-2.5"
               maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

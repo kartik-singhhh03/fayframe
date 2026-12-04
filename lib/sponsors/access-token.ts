@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { absoluteAppUrl, getAppBaseUrl } from "@/lib/app-base-url";
 
 export const SPONSOR_ACCESS_COOKIE = "ff_sponsor_access";
 /** Default guest token lifetime: 90 days */
@@ -87,21 +88,17 @@ export function readSponsorAccessCookie(): {
   return decodeSponsorAccessCookie(jar.get(SPONSOR_ACCESS_COOKIE)?.value);
 }
 
+/** @deprecated Prefer getAppBaseUrl() — kept for call sites. */
 export function siteOrigin(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "http://localhost:3000"
-  ).replace(/\/$/, "");
+  return getAppBaseUrl();
 }
 
-/** One-time exchange URL — token travels in fragment-free POST body after landing. */
+/** One-time exchange URL — token in hash only (not query / referrer). */
 export function buildGuestExchangeUrl(applicationId: string, rawToken: string): string {
-  // Use a short-lived path that POSTs via form; avoid putting token in query for referrer leakage.
   // Exchange page reads from hash client-side then POSTs.
-  return `${siteOrigin()}/advertise/status#${encodeURIComponent(
-    `${applicationId}.${rawToken}`
-  )}`;
+  return absoluteAppUrl(
+    `/advertise/status#${encodeURIComponent(`${applicationId}.${rawToken}`)}`
+  );
 }
 
 /** Post-approval payment link — token in hash only (not query/referrer). */
@@ -109,12 +106,14 @@ export function buildApprovalPaymentUrl(
   applicationId: string,
   paymentToken: string
 ): string {
-  return `${siteOrigin()}/advertise/pay#${encodeURIComponent(
-    `${applicationId}.${paymentToken}`
-  )}`;
+  return absoluteAppUrl(
+    `/advertise/pay#${encodeURIComponent(`${applicationId}.${paymentToken}`)}`
+  );
 }
 
 export function buildAdminReviewUrl(applicationId?: string): string {
-  const base = `${siteOrigin()}/admin/sponsors`;
-  return applicationId ? `${base}?application=${encodeURIComponent(applicationId)}` : base;
+  const path = applicationId
+    ? `/admin/sponsors?application=${encodeURIComponent(applicationId)}`
+    : "/admin/sponsors";
+  return absoluteAppUrl(path);
 }

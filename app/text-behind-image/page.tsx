@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
 import { Button } from "@/components/ui/button";
-import AdSenseSlot from "@/components/ads/adsense-slot";
 import ToolSponsors from "@/components/sponsors/tool-sponsors";
 import { getSiteUrl } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -134,10 +133,6 @@ export default function TextBehindLandingPage() {
       </section>
 
       <ToolSponsors placement="studio" />
-
-      <section className="ff-section border-t border-border">
-        <AdSenseSlot placement="landing" className="mx-auto max-w-3xl" />
-      </section>
     </div>
   );
 }

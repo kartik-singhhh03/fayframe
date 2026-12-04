@@ -29,8 +29,10 @@ export default function AccountPage() {
         <SiteHeader />
         <section className="ff-section max-w-lg">
           <p className="ff-kicker">Account</p>
-          <h1 className="text-4xl text-forest">Sign in to continue</h1>
-          <p className="mt-3 text-muted-foreground">
+          <h1 className="text-4xl leading-[1.12] text-forest">
+            Sign in to continue
+          </h1>
+          <p className="mt-3 leading-relaxed text-muted-foreground">
             Use Google to open your Fayframe profile, plan, and billing. Free
             creative tools still work without an account from the editors.
           </p>

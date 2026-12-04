@@ -340,9 +340,9 @@ export default function AccountDashboard() {
             <p className="mt-4 text-xs text-muted-foreground">
               Pro from {monthlyPrice.display}/month or {yearlyPrice.display}
               /year ({monthlyPrice.currency} catalogue).{" "}
-              {me.liveCheckoutEnabled
-                ? "Live checkout is enabled."
-                : "Live checkout stays gated until provider clearance."}
+              {me.liveCheckoutEnabled || me.environment !== "live_mode"
+                ? "Checkout opens in a secure payment window."
+                : "Pro checkout is temporarily unavailable while billing setup is being finalized."}
             </p>
           )}
         </section>

@@ -45,8 +45,12 @@ India localized amounts (₹149 / ₹999) are configured in the **Dodo dashboard
 
 ## 5. AdSense
 
-- Publisher client id → `NEXT_PUBLIC_ADSENSE_CLIENT`
-- Slots used on landing / pricing only (not canvas / checkout)
+- Keep `NEXT_PUBLIC_ADSENSE_ENABLED=false` until Google approves fayframe.com and a real Display unit exists
+- Publisher client id → `NEXT_PUBLIC_ADSENSE_CLIENT` (no placeholders)
+- Homepage slot → `NEXT_PUBLIC_ADSENSE_SLOT` (homepage only — not canvas / checkout / pricing)
+- Verification meta can use `NEXT_PUBLIC_ADSENSE_ACCOUNT` (or CLIENT) without enabling ads
+- Set `NEXT_PUBLIC_ADSENSE_CMP_READY=true` only after a Google-certified CMP (IAB TCF) is integrated
+- See `docs/launch-qa/FAYFRAME_ADSENSE_SETUP.md`
 
 ## Provider risk note
 

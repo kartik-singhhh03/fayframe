@@ -37,7 +37,7 @@ export async function GET() {
     const apiKey = process.env.DODO_PAYMENTS_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        { error: "DODO_PAYMENTS_API_KEY is not configured" },
+        { error: "Billing portal is temporarily unavailable." },
         { status: 500 }
       );
     }

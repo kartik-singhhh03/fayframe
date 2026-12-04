@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SiteHeader from "@/components/site/site-header";
+import AdminNav from "@/components/admin/admin-nav";
 import { Button } from "@/components/ui/button";
 import SponsorCard from "@/components/sponsors/sponsor-card";
 import { cn } from "@/lib/utils";
@@ -205,6 +206,7 @@ export default function AdminSponsorsClient() {
     <div className="min-h-screen">
       <SiteHeader />
       <section className="ff-section space-y-8">
+        <AdminNav />
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="ff-kicker">Admin</p>

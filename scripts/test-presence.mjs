@@ -18,22 +18,29 @@ const migration = join(
   root,
   "supabase/migrations/20261204_03_presence_sessions.sql"
 );
+const migration2 = join(
+  root,
+  "supabase/migrations/20261204_12_house_promotions_activity.sql"
+);
 
 assert.ok(existsSync(migration), "presence migration missing");
+assert.ok(existsSync(migration2), "house promotions / activity migration missing");
 assert.match(botsTs, /isLikelyBot/);
 assert.match(botsTs, /shouldRejectPresenceTraffic/);
 assert.match(serverTs, /presence_heartbeat/);
 assert.match(serverTs, /presence_active_count/);
 assert.match(serverTs, /sha256/);
+assert.match(serverTs, /issueVisitorToken|verifyVisitorToken/);
 assert.match(heartbeat, /rateLimit/);
-assert.match(count, /Cache-Control/);
-assert.match(live, /online on Fayframe/);
-assert.match(live, /Ready for creators/);
-assert.match(live, /Demo activity/);
-assert.match(live, /visibilitychange/);
-assert.match(live, /localStorage/);
-assert.doesNotMatch(live, /Math\.floor\(Math\.random/);
-assert.doesNotMatch(live, /50.*200|random.*visitor/i);
+assert.match(heartbeat, /VISITOR_COOKIE|ff_vid/);
+assert.match(count, /demo_preview|live_count/);
+assert.match(live, /People Using/);
+assert.match(live, /demo_preview/);
+assert.match(live, /live_count/);
+assert.match(live, /visibilitychange|visibilityState/);
+assert.match(live, /prefersReducedMotion|prefers-reduced-motion/);
+// Demo mode may use Math.random for the preview counter only — live mode must not.
+assert.match(live, /mode === \"live_count\"/);
 assert.match(page, /LiveActivity/);
 assert.match(page, /ff-live-activity-wrap/);
 

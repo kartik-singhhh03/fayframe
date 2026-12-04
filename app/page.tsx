@@ -11,6 +11,7 @@ import {
 } from "@/components/site/product-showcases";
 import PricingTeaser from "@/components/site/pricing-teaser";
 import BrandSignature from "@/components/site/brand-signature";
+import BrandLogo from "@/components/site/brand-logo";
 import { Button } from "@/components/ui/button";
 import AdSenseSlot from "@/components/ads/adsense-slot";
 import SponsorGridClient from "@/components/sponsors/sponsor-grid-client";
@@ -239,7 +240,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="ff-section border-t border-border !py-16 text-center">
+      <section className="ff-section border-t border-border !py-10 text-center md:!py-12">
         <h2 className="text-3xl md:text-5xl">Ready when you are.</h2>
         <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
           Open either tool on your phone or desktop — same engines, calmer
@@ -260,18 +261,23 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="ff-section border-t border-border !pt-8">
-        <AdSenseSlot placement="landing" className="mx-auto max-w-3xl" />
-      </section>
+      {/* Homepage-only. Renders null (0px) unless AdSense is fully enabled. */}
+      <AdSenseSlot
+        placement="landing"
+        className="mx-auto max-w-3xl px-5 py-6 md:px-10"
+      />
 
       <BrandSignature />
 
       <footer className="border-t border-border px-5 py-10 text-sm text-muted-foreground md:px-10">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <p>
-            © {new Date().getFullYear()} Fayframe — text behind image &amp;
-            background remover.
-          </p>
+          <div className="flex flex-col gap-2">
+            <BrandLogo variant="dark" size="sm" className="text-foreground" />
+            <p>
+              © {new Date().getFullYear()} Fayframe — text behind image &amp;
+              background remover.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             <Link href="/studio">Text Behind</Link>
             <Link href="/remove-background">Remove BG</Link>

@@ -3,10 +3,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import SponsorCard, { SponsorEmptySlot } from "@/components/sponsors/sponsor-card";
+import type { HousePromotionPublic } from "@/lib/house-promotions/types";
 import type { SponsorSlotPublic } from "@/lib/sponsors/types";
 
+type SlotWithHouse = SponsorSlotPublic & {
+  house?: HousePromotionPublic | null;
+};
+
 export default function SponsorGridClient() {
-  const [slots, setSlots] = useState<SponsorSlotPublic[]>([]);
+  const [slots, setSlots] = useState<SlotWithHouse[]>([]);
 
   useEffect(() => {
     fetch("/api/sponsors/slots")
@@ -43,21 +48,44 @@ export default function SponsorGridClient() {
               heldUntil: null,
               priceLabel: "Sponsor",
               active: null,
+              house: null,
             }))
-        ).map((slot) =>
-          slot.active ? (
-            <SponsorCard
-              key={slot.slotNumber}
-              sponsor={{
-                id: slot.active.id,
-                slotNumber: slot.slotNumber,
-                brandName: slot.active.brandName,
-                tagline: slot.active.tagline,
-                logoUrl: slot.active.logoUrl,
-              }}
-              placement="homepage"
-            />
-          ) : (
+        ).map((slot) => {
+          if (slot.active) {
+            return (
+              <SponsorCard
+                key={slot.slotNumber}
+                sponsor={{
+                  id: slot.active.id,
+                  slotNumber: slot.slotNumber,
+                  brandName: slot.active.brandName,
+                  tagline: slot.active.tagline,
+                  logoUrl: slot.active.logoUrl,
+                  source: "paid",
+                }}
+                placement="homepage"
+              />
+            );
+          }
+          if (slot.house) {
+            return (
+              <SponsorCard
+                key={`house-${slot.slotNumber}-${slot.house.id}`}
+                sponsor={{
+                  id: slot.house.id,
+                  slotNumber: slot.slotNumber,
+                  brandName: slot.house.brandName,
+                  tagline: slot.house.tagline,
+                  logoUrl: slot.house.logoUrl,
+                  logoAlt: slot.house.logoAlt,
+                  source: "house",
+                  destinationUrl: slot.house.destinationUrl,
+                }}
+                placement="homepage"
+              />
+            );
+          }
+          return (
             <Link key={slot.slotNumber} href={`/advertise?frame=${slot.slotNumber}`}>
               <SponsorEmptySlot
                 slotNumber={slot.slotNumber}
@@ -65,8 +93,8 @@ export default function SponsorGridClient() {
                 disabled={slot.status !== "available" && slot.status !== "held"}
               />
             </Link>
-          )
-        )}
+          );
+        })}
       </div>
     </section>
   );

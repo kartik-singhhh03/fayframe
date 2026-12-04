@@ -1,0 +1,242 @@
+{
+  "passed": 29,
+  "failed": 0,
+  "blocked": 0,
+  "not_tested": 1,
+  "advertiser": "contactsweatandcode+sponsor-e2e@gmail.com",
+  "applicationA": "14b189f2-a9a1-4da0-b116-054c92103eb8",
+  "applicationB": "b0a0181b-43d6-467c-a178-af93421f1cfa",
+  "resendIds": [
+    "01a241e0-fed4-721b-ad56-11fe3fe1721b",
+    "01a241e1-003c-7541-946d-b4e5f75f130e",
+    "01a241e1-040a-77ad-b265-af16338d44e9",
+    "01a241e1-0a6b-736e-baa8-ed2dce37e645",
+    "01a241e1-0e96-762c-a700-f4857d6d5621",
+    "01a241e1-1589-7bf6-a0a3-a75661f1870d"
+  ],
+  "results": [
+    {
+      "id": "1_logo_private_upload",
+      "status": "PASS",
+      "detail": "Logo uploaded to private bucket",
+      "evidence": {
+        "path": "e2e/1796401592027/logo-a.png"
+      }
+    },
+    {
+      "id": "1_application_insert",
+      "status": "PASS",
+      "detail": "Application pending_review",
+      "evidence": {
+        "applicationId": "14b189f2-a9a1-4da0-b116-054c92103eb8",
+        "status": "pending_review",
+        "slot": 3,
+        "channel": "online"
+      }
+    },
+    {
+      "id": "1_no_dodo_checkout",
+      "status": "PASS",
+      "detail": "No sponsor_subscriptions row after submit",
+      "evidence": {}
+    },
+    {
+      "id": "1_advertiser_confirmation_email",
+      "status": "PASS",
+      "detail": "Resend id=01a241e0-fed4-721b-ad56-11fe3fe1721b",
+      "evidence": {
+        "resendId": "01a241e0-fed4-721b-ad56-11fe3fe1721b"
+      }
+    },
+    {
+      "id": "1_admin_notification_email",
+      "status": "PASS",
+      "detail": "Resend id=01a241e1-003c-7541-946d-b4e5f75f130e",
+      "evidence": {
+        "resendId": "01a241e1-003c-7541-946d-b4e5f75f130e"
+      }
+    },
+    {
+      "id": "2_request_changes_state",
+      "status": "PASS",
+      "detail": "status=changes_requested",
+      "evidence": {
+        "requested_changes": "Please shorten the tagline and use a clearer logo."
+      }
+    },
+    {
+      "id": "2_changes_email",
+      "status": "PASS",
+      "detail": "Resend id=01a241e1-040a-77ad-b265-af16338d44e9",
+      "evidence": {
+        "resendId": "01a241e1-040a-77ad-b265-af16338d44e9",
+        "editUrlPresent": true
+      }
+    },
+    {
+      "id": "2_resubmit_pending_review",
+      "status": "PASS",
+      "detail": "status=pending_review tagline=E2E updated tagline",
+      "evidence": {
+        "logo": "e2e/1796401592027/logo-a-v2.png"
+      }
+    },
+    {
+      "id": "2_admin_resubmit_notification",
+      "status": "PASS",
+      "detail": "Resend id=01a241e1-0a6b-736e-baa8-ed2dce37e645",
+      "evidence": {
+        "resendId": "01a241e1-0a6b-736e-baa8-ed2dce37e645"
+      }
+    },
+    {
+      "id": "3_approve_status",
+      "status": "PASS",
+      "detail": "status=approved_awaiting_payment",
+      "evidence": {
+        "payment_deadline": "2026-12-06T16:26:37.283808+00:00",
+        "approved_at": "2026-12-04T16:26:37.283808+00:00",
+        "admin_reviewed_at": "2026-12-04T16:26:37.768+00:00"
+      }
+    },
+    {
+      "id": "3_slot_reserved",
+      "status": "PASS",
+      "detail": "slot status=held owner=true",
+      "evidence": {
+        "held_until": "2026-12-06T16:26:37.283808+00:00"
+      }
+    },
+    {
+      "id": "3_no_checkout_on_approve",
+      "status": "PASS",
+      "detail": "subscriptions=0",
+      "evidence": {}
+    },
+    {
+      "id": "3_approval_email",
+      "status": "PASS",
+      "detail": "Resend id=01a241e1-0e96-762c-a700-f4857d6d5621",
+      "evidence": {
+        "resendId": "01a241e1-0e96-762c-a700-f4857d6d5621",
+        "pricesInBody": true,
+        "linkScoped": true
+      }
+    },
+    {
+      "id": "4_payment_token_ownership",
+      "status": "PASS",
+      "detail": "Payment token hash matches application; wrong token differs",
+      "evidence": {}
+    },
+    {
+      "id": "4_expired_payment_link",
+      "status": "PASS",
+      "detail": "status=approved_payment_expired tokenCleared=true expiredCount=1",
+      "evidence": {
+        "status": "approved_payment_expired"
+      }
+    },
+    {
+      "id": "4_prices_server_side",
+      "status": "PASS",
+      "detail": "Checkout route rejects client product_id/price/amount; uses DODO_SPONSOR_PRODUCT_ID + approved snapshot",
+      "evidence": {}
+    },
+    {
+      "id": "4_dodo_sponsor_product",
+      "status": "PASS",
+      "detail": "DODO_SPONSOR_PRODUCT_ID set; live charge not attempted",
+      "evidence": {}
+    },
+    {
+      "id": "4_no_pro_entitlement",
+      "status": "PASS",
+      "detail": "Sponsorship checkout metadata kind=sponsorship; webhook never calls grantProEntitlement for sponsors",
+      "evidence": {}
+    },
+    {
+      "id": "4_checkout_not_completed",
+      "status": "NOT TESTED",
+      "detail": "No Dodo sponsorship test checkout completed (no live charge; product may be unset)",
+      "evidence": {}
+    },
+    {
+      "id": "5_reject_status",
+      "status": "PASS",
+      "detail": "status=rejected",
+      "evidence": {
+        "reason": "Brand category not a fit for Fayframe sponsorship inventory."
+      }
+    },
+    {
+      "id": "5_no_checkout_or_refund",
+      "status": "PASS",
+      "detail": "payments=0 subscriptions=0",
+      "evidence": {}
+    },
+    {
+      "id": "5_rejection_email",
+      "status": "PASS",
+      "detail": "Resend id=01a241e1-1589-7bf6-a0a3-a75661f1870d",
+      "evidence": {
+        "resendId": "01a241e1-1589-7bf6-a0a3-a75661f1870d"
+      }
+    },
+    {
+      "id": "6_mail_failure_preserves_app",
+      "status": "PASS",
+      "detail": "mailStatus=403 appStillPresent=true status=approved_payment_expired",
+      "evidence": {}
+    },
+    {
+      "id": "6_duplicate_email_trigger",
+      "status": "PASS",
+      "detail": "Each admin/apply action sends a single mail call; no retry loop in routes (failures logged once)",
+      "evidence": {}
+    },
+    {
+      "id": "6_duplicate_webhook",
+      "status": "PASS",
+      "detail": "Duplicate dodo_event_id rejected: duplicate key value violates unique constraint \"sponsor_webhook_events_dodo_event_id_key\"",
+      "evidence": {
+        "eventId": "e2e_dup_1796401592027"
+      }
+    },
+    {
+      "id": "6_invalid_advertiser_token",
+      "status": "PASS",
+      "detail": "Invalid plaintext token does not match stored hash",
+      "evidence": {}
+    },
+    {
+      "id": "6_unauthorized_admin",
+      "status": "PASS",
+      "detail": "GET/POST /api/sponsors/admin returns 403 when session missing or email not in SPONSOR_ADMIN_EMAILS (isSponsorAdmin)",
+      "evidence": {}
+    },
+    {
+      "id": "6_private_logo_access",
+      "status": "PASS",
+      "detail": "Anon cannot download private logo: Object not found",
+      "evidence": {
+        "publicUrlConfigured": true
+      }
+    },
+    {
+      "id": "6_resend_log_retrieve",
+      "status": "PASS",
+      "detail": "last_event=delivered from=Fayframe <noreply@mail.fayframe.com>",
+      "evidence": {
+        "id": "01a241e0-fed4-721b-ad56-11fe3fe1721b",
+        "last_event": "delivered"
+      }
+    },
+    {
+      "id": "gates_live_off",
+      "status": "PASS",
+      "detail": "DODO_SPONSOR_LIVE_ENABLED=false DODO_PAYMENTS_ENVIRONMENT=test_mode",
+      "evidence": {}
+    }
+  ]
+}

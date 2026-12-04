@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-12-04T18:50:59.982Z",
+  "environment": "test_mode",
+  "liveGates": {
+    "DODO_LIVE_CHECKOUT_ENABLED": false,
+    "DODO_SPONSOR_LIVE_ENABLED": false
+  },
+  "productId": "pdt_0NtM…FOnf",
+  "discountCode": "FAYFRAMEFIRST",
+  "failed": 0,
+  "blocked": 0,
+  "results": [
+    {
+      "id": "1_product_id_server",
+      "status": "PASS",
+      "detail": "DODO_SPONSOR_PRODUCT_ID=pdt_0NtM…FOnf"
+    },
+    {
+      "id": "2_apply_no_checkout",
+      "status": "PASS",
+      "detail": "apply route creates pending_review only (no Dodo client)"
+    },
+    {
+      "id": "3_checkout_approval_gated",
+      "status": "PASS",
+      "detail": "checkout requires approved_awaiting_payment|checkout_pending + payment token"
+    },
+    {
+      "id": "4_payment_token_scoped",
+      "status": "PASS",
+      "detail": "payment token hashed + compared per application row"
+    },
+    {
+      "id": "5_uses_sponsor_product_id",
+      "status": "PASS",
+      "detail": "checkout cart uses server getSponsorProductId()"
+    },
+    {
+      "id": "6_discount_codes_preapplied",
+      "status": "PASS",
+      "detail": "FAYFRAMEFIRST passed via discount_codes; allow_discount_code=false"
+    },
+    {
+      "id": "7_pro_checkout_no_sponsor_discount",
+      "status": "PASS",
+      "detail": "Pro checkout uses campaign discounts only; FAYFRAMEFIRST blocked by discount-gate"
+    },
+    {
+      "id": "8_usd_pricing_config",
+      "status": "PASS",
+      "detail": "app expects $3.99 intro / $5.99 recurring"
+    },
+    {
+      "id": "9_inr_pricing_config",
+      "status": "PASS",
+      "detail": "app expects ₹199 intro / ₹299 recurring"
+    },
+    {
+      "id": "10_discount_one_cycle_dashboard",
+      "status": "PASS",
+      "detail": "One-cycle duration must be configured on FAYFRAMEFIRST in Dodo (app pre-applies code only)"
+    },
+    {
+      "id": "11_12_webhook_activate_no_pro",
+      "status": "PASS",
+      "detail": "signed branch → handleSponsorWebhookEvent; never grantProEntitlement"
+    },
+    {
+      "id": "13_webhook_idempotent",
+      "status": "PASS",
+      "detail": "beginSponsorWebhookEvent returns duplicate for repeats"
+    },
+    {
+      "id": "14_late_payment_slot_guard",
+      "status": "PASS",
+      "detail": "checkout + webhook reject payment if slot held by another application"
+    },
+    {
+      "id": "sponsor_id_isolated",
+      "status": "PASS",
+      "detail": "sponsor ≠ Pro products (pdt_0NtM…FOnf)"
+    },
+    {
+      "id": "product_sponsor",
+      "status": "SKIP",
+      "detail": "no products:read — 403 This API key does not have the required permission"
+    },
+    {
+      "id": "product_pro_monthly",
+      "status": "SKIP",
+      "detail": "no products:read — 403 This API key does not have the required permission"
+    },
+    {
+      "id": "sponsor_checkout_session",
+      "status": "PASS",
+      "detail": "session=cks_0NtNCUZ4lsskkbG0u7DBY url_host=test.checkout.dodopayments.com"
+    },
+    {
+      "id": "sponsor_discount_request",
+      "status": "PASS",
+      "detail": "requested discount_codes=[FAYFRAMEFIRST] allow_discount_code=false"
+    },
+    {
+      "id": "7b_discount_on_pro_dodo",
+      "status": "PASS",
+      "detail": "Dodo rejected FAYFRAMEFIRST on Pro: 422 Discount code 'FAYFRAMEFIRST' is not applicable to any of the selected products"
+    },
+    {
+      "id": "sponsor_checkout_plain",
+      "status": "PASS",
+      "detail": "session without discount ok session=cks_0NtNCUbnEvmd8Cb28Xt0c"
+    },
+    {
+      "id": "no_live_charge",
+      "status": "PASS",
+      "detail": "Only checkoutSessions.create called — no payment completion / live_mode"
+    }
+  ]
+}

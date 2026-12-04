@@ -39,6 +39,12 @@ for (const line of existing.split(/\r?\n/)) {
 }
 
 map.set(
+  "APP_BASE_URL",
+  map.get("APP_BASE_URL") ||
+    map.get("NEXT_PUBLIC_SITE_URL") ||
+    "http://localhost:3010"
+);
+map.set(
   "NEXT_PUBLIC_SITE_URL",
   map.get("NEXT_PUBLIC_SITE_URL") || "http://localhost:3010"
 );
@@ -56,6 +62,7 @@ map.set("DATABASE_URL", databaseUrl);
 map.set("DIRECT_URL", databaseUrl);
 
 const order = [
+  "APP_BASE_URL",
   "NEXT_PUBLIC_SITE_URL",
   "NEXT_PUBLIC_APP_URL",
   "NEXT_PUBLIC_LOCAL_EDITOR",
@@ -79,7 +86,11 @@ const order = [
   "SPONSOR_STORAGE_BUCKET_PUBLIC",
   "RESEND_API_KEY",
   "SPONSOR_MAIL_FROM",
+  "NEXT_PUBLIC_ADSENSE_ENABLED",
   "NEXT_PUBLIC_ADSENSE_CLIENT",
+  "NEXT_PUBLIC_ADSENSE_ACCOUNT",
+  "NEXT_PUBLIC_ADSENSE_SLOT",
+  "NEXT_PUBLIC_ADSENSE_CMP_READY",
 ];
 
 const lines = ["# Local secrets — never commit", ""];

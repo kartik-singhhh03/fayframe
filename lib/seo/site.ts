@@ -1,9 +1,10 @@
 /** Canonical production site configuration for SEO. */
 
+import { getAppBaseUrl } from "@/lib/app-base-url";
+
+/** Public site origin — same source of truth as email absolute URLs. */
 export function getSiteUrl() {
-  const raw =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://fayframe.com";
-  return raw.replace(/\/$/, "");
+  return getAppBaseUrl();
 }
 
 export const SITE_NAME = "Fayframe";

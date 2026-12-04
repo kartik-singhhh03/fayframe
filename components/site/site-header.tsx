@@ -7,6 +7,8 @@ import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
 import ToolSwitcher from "@/components/site/tool-switcher";
 import AccountMenu from "@/components/site/account-menu";
+import BrandLogo from "@/components/site/brand-logo";
+import PromoBanner from "@/components/promo/promo-banner";
 
 const LINKS = [
   { href: "/studio", label: "Text Behind Image" },
@@ -43,13 +45,13 @@ export default function SiteHeader() {
 
   return (
     <>
+      <PromoBanner />
       <header
         className={`ff-header-shell${scrolled || open ? " is-scrolled" : ""}`}
       >
         <div className="ff-header">
           <Link href="/" className="ff-brand" onClick={() => setOpen(false)}>
-            <span className="ff-brand-mark" aria-hidden />
-            Fayframe
+            <BrandLogo variant="auto" size="md" />
           </Link>
           <nav className="ff-nav" aria-label="Primary">
             <Link href="/studio">Text Behind</Link>

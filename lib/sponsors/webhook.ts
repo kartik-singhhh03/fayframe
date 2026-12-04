@@ -15,7 +15,11 @@ import {
   serviceDb,
   transitionApplication,
 } from "@/lib/sponsors/service";
-import { adminNotifyEmails, sendSponsorMail } from "@/lib/sponsors/mail";
+import {
+  adminNotifyEmails,
+  sendSponsorMail,
+  sponsorMailHtml,
+} from "@/lib/sponsors/mail";
 
 function metaOf(data: Record<string, unknown>) {
   return (data.metadata || {}) as Record<string, unknown>;
@@ -269,17 +273,22 @@ export async function handleSponsorWebhookEvent(input: {
             .eq("id", applicationId);
           const statusUrl = buildGuestExchangeUrl(applicationId, rawToken);
 
+          const liveLines = [
+            `Your brand “${app.brand_name}” is now live on slot ${String(app.slot_number).padStart(2, "0")}.`,
+            "",
+            "Thank you for sponsoring Fayframe.",
+            "",
+            "Status link:",
+            statusUrl,
+          ];
           await sendSponsorMail({
             to: app.contact_email,
             subject: "Your Fayframe sponsorship is live",
-            text: [
-              `Your brand “${app.brand_name}” is now live on slot ${String(app.slot_number).padStart(2, "0")}.`,
-              "",
-              "Thank you for sponsoring Fayframe.",
-              "",
-              `Status link:`,
-              statusUrl,
-            ].join("\n"),
+            text: liveLines.join("\n"),
+            html: sponsorMailHtml({
+              lines: liveLines.slice(0, -2),
+              cta: { label: "View sponsorship status", href: statusUrl },
+            }),
           });
           const admins = adminNotifyEmails();
           if (admins.length) {

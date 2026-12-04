@@ -9,7 +9,7 @@ import {
   hashSponsorAccessToken,
   sponsorTokenExpiryIso,
 } from "@/lib/sponsors/access-token";
-import { sendSponsorMail } from "@/lib/sponsors/mail";
+import { sendSponsorMail, sponsorMailHtml } from "@/lib/sponsors/mail";
 import {
   APPROVAL_PAYMENT_DEADLINE_HOURS,
   getSponsorProductId,
@@ -316,30 +316,35 @@ export async function POST(req: Request) {
     });
 
     try {
+      const approveLines = [
+        "Your Fayframe sponsorship request has been approved!",
+        "",
+        `Brand: ${app.brand_name}`,
+        `Slot: ${String(app.slot_number).padStart(2, "0")}`,
+        `Tagline: ${app.tagline}`,
+        `Website: ${app.destination_url}`,
+        "",
+        `First month: ${pricing.introDisplay}`,
+        `Then: ${pricing.recurringDisplay}/month`,
+        "Billing: monthly subscription via Dodo Payments",
+        "Cancel anytime — placement continues through the paid period.",
+        "",
+        `Pay within 48 hours (deadline: ${new Date(deadline).toUTCString()}).`,
+        "If you do not pay in time, the slot hold is released.",
+        "",
+        "Pay now and activate your sponsorship:",
+        payUrl,
+        "",
+        "This link is private and expires with the payment window.",
+      ];
       await sendSponsorMail({
         to: app.contact_email,
         subject: "Your Fayframe sponsorship request has been approved!",
-        text: [
-          "Your Fayframe sponsorship request has been approved!",
-          "",
-          `Brand: ${app.brand_name}`,
-          `Slot: ${String(app.slot_number).padStart(2, "0")}`,
-          `Tagline: ${app.tagline}`,
-          `Website: ${app.destination_url}`,
-          "",
-          `First month: ${pricing.introDisplay}`,
-          `Then: ${pricing.recurringDisplay}/month`,
-          "Billing: monthly subscription via Dodo Payments",
-          "Cancel anytime — placement continues through the paid period.",
-          "",
-          `Pay within 48 hours (deadline: ${new Date(deadline).toUTCString()}).`,
-          "If you do not pay in time, the slot hold is released.",
-          "",
-          "Pay now and activate your sponsorship:",
-          payUrl,
-          "",
-          "This link is private and expires with the payment window.",
-        ].join("\n"),
+        text: approveLines.join("\n"),
+        html: sponsorMailHtml({
+          lines: approveLines.filter((l) => l !== payUrl),
+          cta: { label: "Pay now and activate", href: payUrl },
+        }),
       });
     } catch (e) {
       console.error("approval payment mail failed", e);
@@ -387,22 +392,27 @@ export async function POST(req: Request) {
       reason: instructions,
     });
     try {
+      const changeLines = [
+        `Thanks for applying to sponsor Fayframe with “${app.brand_name}”.`,
+        "",
+        "We need a few updates before we can approve your placement:",
+        "",
+        instructions,
+        "",
+        "You can update your logo, brand name, tagline, website, and notes.",
+        "No payment is required at this stage.",
+        "",
+        "Secure edit link:",
+        editUrl,
+      ];
       await sendSponsorMail({
         to: app.contact_email,
         subject: "Fayframe sponsorship — changes requested",
-        text: [
-          `Thanks for applying to sponsor Fayframe with “${app.brand_name}”.`,
-          "",
-          "We need a few updates before we can approve your placement:",
-          "",
-          instructions,
-          "",
-          "You can update your logo, brand name, tagline, website, and notes.",
-          "No payment is required at this stage.",
-          "",
-          "Secure edit link:",
-          editUrl,
-        ].join("\n"),
+        text: changeLines.join("\n"),
+        html: sponsorMailHtml({
+          lines: changeLines.slice(0, -2),
+          cta: { label: "Update your application", href: editUrl },
+        }),
       });
     } catch (e) {
       console.error("request_changes mail failed", e);
@@ -456,17 +466,19 @@ export async function POST(req: Request) {
     });
 
     try {
+      const rejectLines = [
+        `Your sponsorship application for “${app.brand_name}” was not approved.`,
+        "",
+        `Reason: ${reason}`,
+        "",
+        "No payment was taken for this request.",
+        "You are welcome to submit a new request later.",
+      ];
       await sendSponsorMail({
         to: app.contact_email,
         subject: "Fayframe sponsorship application update",
-        text: [
-          `Your sponsorship application for “${app.brand_name}” was not approved.`,
-          "",
-          `Reason: ${reason}`,
-          "",
-          "No payment was taken for this request.",
-          "You are welcome to submit a new request later.",
-        ].join("\n"),
+        text: rejectLines.join("\n"),
+        html: sponsorMailHtml({ lines: rejectLines }),
       });
     } catch (e) {
       console.error("reject mail failed", e);

@@ -43,8 +43,8 @@ export default function PricingTeaser() {
       </h2>
       <p className="ff-product-desc max-w-2xl">
         Basic Text Behind Image and Remove Background stay free. Pro is a
-        recurring Dodo subscription for advanced tools already in the product —
-        not a sponsor purchase.
+        recurring subscription for advanced tools already in the product — not
+        a sponsor purchase.
       </p>
 
       <div className="ff-home-pricing mt-8">
@@ -84,9 +84,8 @@ export default function PricingTeaser() {
           <Button asChild className="mt-6 min-h-12 w-full rounded-full">
             <Link href="/pricing">Get Pro</Link>
           </Button>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Recurring subscription via Dodo. Live checkout stays gated until
-            provider clearance.
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            Recurring subscription. Cancel anytime from your account.
           </p>
         </div>
       </div>

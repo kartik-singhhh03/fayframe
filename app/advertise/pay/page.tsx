@@ -48,7 +48,7 @@ export default function AdvertisePayPage() {
         if (!res.ok) throw new Error(data.error || "Could not start checkout");
         if (!data.checkout_url) {
           throw new Error(
-            "Checkout session created but no URL returned. Check DODO_SPONSOR_PRODUCT_ID."
+            "Checkout could not start. Please try again or contact support."
           );
         }
         if (!cancelled) {

@@ -1,0 +1,141 @@
+{
+  "generatedAt": "2026-12-04T18:51:01.136Z",
+  "mode": "test_mode",
+  "liveGates": {
+    "liveGate": false,
+    "sponsorLive": false
+  },
+  "counts": {
+    "PASS": 21,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_TESTED": 3
+  },
+  "results": [
+    {
+      "id": "env_test_mode",
+      "status": "PASS",
+      "detail": "DODO_PAYMENTS_ENVIRONMENT=test_mode"
+    },
+    {
+      "id": "env_live_gates_off",
+      "status": "PASS",
+      "detail": "both live gates false"
+    },
+    {
+      "id": "env_discount_code",
+      "status": "PASS",
+      "detail": "FAYFRAMEFIRST configured"
+    },
+    {
+      "id": "env_api_key",
+      "status": "PASS",
+      "detail": "server API key present"
+    },
+    {
+      "id": "env_webhook_key",
+      "status": "PASS",
+      "detail": "webhook signing secret present"
+    },
+    {
+      "id": "env_no_public_secrets",
+      "status": "PASS",
+      "detail": "no NEXT_PUBLIC Dodo/secret keys"
+    },
+    {
+      "id": "env_three_distinct_products",
+      "status": "PASS",
+      "detail": "sponsor / pro monthly / pro yearly IDs distinct"
+    },
+    {
+      "id": "checkout_sponsor_with_discount",
+      "status": "PASS",
+      "detail": "session=cks_0NtN…3JSg host=test.checkout.dodopayments.com"
+    },
+    {
+      "id": "checkout_sponsor_plain",
+      "status": "PASS",
+      "detail": "session=cks_0NtN…sj7j"
+    },
+    {
+      "id": "checkout_pro_monthly",
+      "status": "PASS",
+      "detail": "session=cks_0NtN…6UtH"
+    },
+    {
+      "id": "checkout_pro_yearly",
+      "status": "PASS",
+      "detail": "session=cks_0NtN…qCww"
+    },
+    {
+      "id": "discount_rejected_on_pro_monthly",
+      "status": "PASS",
+      "detail": "422 Discount code 'FAYFRAMEFIRST' is not applicable to any of the selected products"
+    },
+    {
+      "id": "discount_rejected_on_pro_yearly",
+      "status": "PASS",
+      "detail": "422 Discount code 'FAYFRAMEFIRST' is not applicable to any of the selected products"
+    },
+    {
+      "id": "invalid_discount_rejected",
+      "status": "PASS",
+      "detail": "404 Discount code 'NOTAREALCODE_FAYFRAME_XYZ' doesn't exist"
+    },
+    {
+      "id": "source_sponsor_checkout_hardening",
+      "status": "PASS",
+      "detail": "discount_codes + allow_discount_code false + server product + rejects client price"
+    },
+    {
+      "id": "source_pro_no_sponsor_discount",
+      "status": "PASS",
+      "detail": "Pro checkout campaign discounts only; FAYFRAMEFIRST blocked by discount-gate"
+    },
+    {
+      "id": "webhook_valid_signature",
+      "status": "PASS",
+      "detail": "unwrap accepted signed fixture"
+    },
+    {
+      "id": "webhook_invalid_signature",
+      "status": "PASS",
+      "detail": "unwrap rejected bad signature"
+    },
+    {
+      "id": "webhook_missing_signature",
+      "status": "PASS",
+      "detail": "unwrap rejected missing signature"
+    },
+    {
+      "id": "pricing_app_config_pro",
+      "status": "PASS",
+      "detail": "plans.ts: Pro monthly $2.99/₹149, yearly $24.99/₹999 (display; Dodo charges)"
+    },
+    {
+      "id": "pricing_app_config_sponsor",
+      "status": "PASS",
+      "detail": "pricing.ts: sponsor intro $3.99/₹199 via $2/₹100 discount on $5.99/₹299"
+    },
+    {
+      "id": "pricing_api_catalogue",
+      "status": "BLOCKED",
+      "detail": "API key lacks products:read — confirm USD/INR/intervals/no-trial in Dodo dashboard"
+    },
+    {
+      "id": "sandbox_card_payment_completed",
+      "status": "NOT_TESTED",
+      "detail": "Requires interactive test.checkout.dodopayments.com + test card; not completed by this script"
+    },
+    {
+      "id": "recurring_second_cycle_no_discount",
+      "status": "NOT_TESTED",
+      "detail": "Requires subscription renewal over time / Dodo dashboard invoice inspection"
+    },
+    {
+      "id": "per_customer_discount_limit",
+      "status": "NOT_TESTED",
+      "detail": "Requires two completed sandbox payments as same customer"
+    }
+  ]
+}

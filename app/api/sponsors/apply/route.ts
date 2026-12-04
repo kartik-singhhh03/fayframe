@@ -12,7 +12,11 @@ import {
   setSponsorAccessCookie,
   sponsorTokenExpiryIso,
 } from "@/lib/sponsors/access-token";
-import { adminNotifyEmails, sendSponsorMail } from "@/lib/sponsors/mail";
+import {
+  adminNotifyEmails,
+  sendSponsorMail,
+  sponsorMailHtml,
+} from "@/lib/sponsors/mail";
 import { resolveSponsorPricing } from "@/lib/sponsors/pricing";
 import {
   validateBrandName,
@@ -131,26 +135,31 @@ export async function POST(req: Request) {
 
     // Advertiser confirmation — never block persistence on mail failure
     try {
+      const advertiserLines = [
+        "Thanks for your interest in sponsoring Fayframe.",
+        "",
+        "Your application has been submitted successfully.",
+        "",
+        `Brand: ${brand}`,
+        `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
+        "Status: Pending review",
+        "",
+        "Our team will review the information and contact you by email.",
+        "No payment has been taken.",
+        "",
+        "If changes are needed, we'll email you with instructions.",
+        "",
+        "Check status (private link — do not forward publicly):",
+        statusUrl,
+      ];
       await sendSponsorMail({
         to: contact,
         subject: "We received your Fayframe sponsorship request",
-        text: [
-          "Thanks for your interest in sponsoring Fayframe.",
-          "",
-          "Your application has been submitted successfully.",
-          "",
-          `Brand: ${brand}`,
-          `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
-          "Status: Pending review",
-          "",
-          "Our team will review the information and contact you by email.",
-          "No payment has been taken.",
-          "",
-          "If changes are needed, we'll email you with instructions.",
-          "",
-          `Check status (private link — do not forward publicly):`,
-          statusUrl,
-        ].join("\n"),
+        text: advertiserLines.join("\n"),
+        html: sponsorMailHtml({
+          lines: advertiserLines.slice(0, -2),
+          cta: { label: "Check application status", href: statusUrl },
+        }),
       });
     } catch (e) {
       console.error("sponsor apply advertiser mail failed", e);
@@ -175,27 +184,32 @@ export async function POST(req: Request) {
       }
 
       try {
+        const adminLines = [
+          `Brand name: ${brand}`,
+          `Tagline: ${tagline.trim()}`,
+          `Destination URL: ${destinationUrl.trim()}`,
+          `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
+          `Advertiser email: ${contact}`,
+          `Additional notes: ${notes.trim() || "(none)"}`,
+          `Requested currency: ${pricing.currency}`,
+          `First-month price: ${pricing.introDisplay}`,
+          `Recurring monthly: ${pricing.recurringDisplay}`,
+          `Submitted: ${app.created_at || now}`,
+          `Channel: online`,
+          "",
+          logoPreviewNote,
+          "",
+          "Review sponsorship application:",
+          reviewUrl,
+        ];
         await sendSponsorMail({
           to: admins,
           subject: `New Fayframe sponsorship request — ${brand}`,
-          text: [
-            `Brand name: ${brand}`,
-            `Tagline: ${tagline.trim()}`,
-            `Destination URL: ${destinationUrl.trim()}`,
-            `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
-            `Advertiser email: ${contact}`,
-            `Additional notes: ${notes.trim() || "(none)"}`,
-            `Requested currency: ${pricing.currency}`,
-            `First-month price: ${pricing.introDisplay}`,
-            `Recurring monthly: ${pricing.recurringDisplay}`,
-            `Submitted: ${app.created_at || now}`,
-            `Channel: online`,
-            "",
-            logoPreviewNote,
-            "",
-            "Review sponsorship application:",
-            reviewUrl,
-          ].join("\n"),
+          text: adminLines.join("\n"),
+          html: sponsorMailHtml({
+            lines: adminLines.slice(0, -2),
+            cta: { label: "Open admin review", href: reviewUrl },
+          }),
         });
       } catch (e) {
         console.error("sponsor apply admin mail failed", e);

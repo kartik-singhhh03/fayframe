@@ -110,33 +110,13 @@
   body {
     color: var(--foreground);
     background-color: var(--background);
+    background-image: none;
     font-family: var(--font-ff-body), system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
-    background-image:
-      radial-gradient(
-        ellipse 70% 45% at 8% -8%,
-        color-mix(in oklab, var(--surface-sage) 75%, transparent),
-        transparent 55%
-      ),
-      radial-gradient(
-        ellipse 55% 40% at 95% 0%,
-        color-mix(in oklab, var(--linen) 50%, transparent),
-        transparent 50%
-      );
   }
 
   .dark body {
-    background-image:
-      radial-gradient(
-        ellipse 70% 45% at 8% -8%,
-        color-mix(in oklab, var(--surface-sage) 40%, transparent),
-        transparent 55%
-      ),
-      radial-gradient(
-        ellipse 50% 35% at 100% 0%,
-        rgba(255, 255, 255, 0.03),
-        transparent 45%
-      );
+    background-image: none;
   }
 
   h1,
@@ -162,10 +142,10 @@
 }
 
 @layer components {
-  /* Fixed shell — transparent at top, floating pill when scrolled */
+  /* Fixed shell — sits below optional promo banner (--ff-promo-h) */
   .ff-header-shell {
     position: fixed;
-    top: 0;
+    top: var(--ff-promo-h, 0px);
     left: 0;
     right: 0;
     z-index: 50;
@@ -311,8 +291,223 @@
   }
 
   .ff-header-offset {
-    height: 5.75rem;
+    height: calc(5.75rem + var(--ff-promo-h, 0px));
     flex-shrink: 0;
+  }
+
+  /* —— Promotional campaign banner —— */
+  .ff-promo-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    pointer-events: auto;
+    border-bottom: 1px solid color-mix(in oklab, var(--forest) 12%, transparent);
+    background:
+      linear-gradient(
+        105deg,
+        color-mix(in oklab, var(--surface-warm) 88%, var(--sage-light)) 0%,
+        var(--background) 45%,
+        color-mix(in oklab, var(--ivory) 70%, white) 100%
+      );
+    animation: ff-promo-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .ff-promo-banner--sage_cream {
+    background: linear-gradient(
+      100deg,
+      #eef0e9 0%,
+      #faf9f5 50%,
+      #f5efe6 100%
+    );
+  }
+
+  .ff-promo-banner--editorial_dark {
+    background: linear-gradient(100deg, #0c3410 0%, #173d2a 60%, #0f1a14 100%);
+    color: #faf9f5;
+    border-bottom-color: color-mix(in oklab, #faf9f5 12%, transparent);
+  }
+
+  .ff-promo-banner--editorial_dark .ff-promo-banner__headline,
+  .ff-promo-banner--editorial_dark .ff-promo-banner__subtitle,
+  .ff-promo-banner--editorial_dark .ff-promo-banner__meta {
+    color: #faf9f5;
+  }
+
+  .ff-promo-banner__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    width: min(92vw, 1100px);
+    margin-inline: auto;
+    padding: 0.65rem 0.25rem;
+  }
+
+  .ff-promo-banner__copy {
+    min-width: min(100%, 18rem);
+    flex: 1 1 16rem;
+  }
+
+  .ff-promo-banner__badge {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 0.25rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--forest);
+    background: color-mix(in oklab, var(--champagne) 35%, white);
+  }
+
+  .ff-promo-banner--editorial_dark .ff-promo-banner__badge {
+    color: #0c3410;
+    background: color-mix(in oklab, var(--champagne) 70%, white);
+  }
+
+  .ff-promo-banner__headline {
+    margin: 0;
+    font-family: var(--font-ff-display), Georgia, serif;
+    font-size: clamp(0.95rem, 1.6vw, 1.15rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--forest);
+  }
+
+  .ff-promo-banner__subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+
+  .ff-promo-banner__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.85rem;
+    margin-top: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--sage-dark);
+  }
+
+  .ff-promo-banner__countdown {
+    font-variant-numeric: tabular-nums;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--forest) 8%, transparent);
+  }
+
+  .ff-promo-banner__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .ff-promo-banner__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.4rem;
+    padding: 0 1.15rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--forest);
+    box-shadow: 0 1px 0 color-mix(in oklab, white 20%, transparent) inset;
+    transition: transform 0.2s ease, background 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ff-promo-banner__cta::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 30%,
+      color-mix(in oklab, white 28%, transparent) 50%,
+      transparent 70%
+    );
+    transform: translateX(-120%);
+    animation: ff-promo-shimmer 4.5s ease-in-out infinite;
+  }
+
+  .ff-promo-banner__cta:hover {
+    background: var(--forest-soft);
+  }
+
+  .ff-promo-banner__dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 999px;
+    color: var(--sage-dark);
+    background: transparent;
+    border: 1px solid transparent;
+  }
+
+  .ff-promo-banner__dismiss:hover {
+    border-color: var(--border);
+    background: color-mix(in oklab, white 50%, transparent);
+  }
+
+  .ff-promo-banner--editorial_dark .ff-promo-banner__cta {
+    color: #0c3410;
+    background: #faf9f5;
+  }
+
+  .ff-promo-banner--editorial_dark .ff-promo-banner__dismiss {
+    color: #faf9f5;
+  }
+
+  @keyframes ff-promo-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes ff-promo-shimmer {
+    0%,
+    55% {
+      transform: translateX(-120%);
+    }
+    75%,
+    100% {
+      transform: translateX(120%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ff-promo-banner,
+    .ff-promo-banner__cta::after {
+      animation: none !important;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .ff-promo-banner__inner {
+      padding: 0.55rem 0.15rem;
+    }
+    .ff-promo-banner__cta {
+      width: 100%;
+    }
+    .ff-promo-banner__actions {
+      width: 100%;
+      justify-content: space-between;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -329,33 +524,27 @@
     position: relative;
     z-index: 1;
     isolation: isolate;
-    width: min(92%, 1500px);
+    /* Full-bleed shell so side margins match page ivory (no edge banding) */
+    width: 100%;
     margin-inline: auto;
     /* Pull under the fixed transparent nav; padding clears the bar */
     margin-top: -5.75rem;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 7.5rem 0 1.75rem;
+    padding: 7.5rem max(4vw, calc((100% - min(92%, 1500px)) / 2)) 1.75rem;
     min-height: auto;
-    overflow: hidden;
-    background:
-      radial-gradient(
-        ellipse 70% 55% at 78% 40%,
-        color-mix(in oklab, var(--champagne) 38%, transparent) 0%,
-        transparent 58%
-      ),
-      radial-gradient(
-        ellipse 48% 38% at 10% 18%,
-        color-mix(in oklab, var(--sage) 7%, transparent) 0%,
-        transparent 60%
-      );
+    overflow: visible;
+    /* Solid page ivory — decorative glow lives only on .ff-hero-visual-glow */
+    background: var(--background);
   }
 
   @media (min-width: 1024px) {
     .ff-hero {
-      min-height: min(78vh, 820px);
-      padding: 8rem 0 1.5rem;
+      /* Content-sized — avoid forcing a tall empty band under the CTAs */
+      min-height: 0;
+      padding-top: 8rem;
+      padding-bottom: 2.5rem;
       justify-content: flex-start;
     }
   }
@@ -422,6 +611,18 @@
     font-weight: 450;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .ff-live-sep {
+    color: rgba(244, 241, 234, 0.45);
+    flex-shrink: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ff-live-dot,
+    .ff-live-count {
+      animation: none !important;
+    }
   }
 
   @keyframes ff-live-pulse {
@@ -505,9 +706,11 @@
     /* Sized so the three intentional <br> lines stay single-line in the left column */
     font-size: clamp(2.85rem, 3.9vw, 4.35rem);
     font-weight: 600;
-    line-height: 1.02;
+    /* Keep room for descenders (g/y/p) — avoid sub-1.0 line boxes */
+    line-height: 1.12;
     letter-spacing: -0.045em;
     color: var(--forest);
+    overflow: visible;
   }
 
   .ff-hero-copy {
@@ -888,8 +1091,8 @@
 
   @media (max-width: 1023px) {
     .ff-hero {
-      width: min(92%, 1500px);
-      padding: 1.25rem 0 1.75rem;
+      width: 100%;
+      padding: 1.25rem max(4vw, calc((100% - min(92%, 1500px)) / 2)) 1.75rem;
       margin-top: 0;
     }
 
@@ -991,27 +1194,39 @@
     }
   }
 
+  /* AdSense: collapse unfilled inventory (Google data-ad-status) — no blank gap */
+  ins.adsbygoogle[data-ad-status="unfilled"] {
+    display: none !important;
+  }
+
+  .ff-adsense-slot:has(ins.adsbygoogle[data-ad-status="unfilled"]) {
+    display: none;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+  }
+
   /* Full-width cinematic brand signature above footer */
   .brand-signature {
     position: relative;
     width: 100%;
     max-width: 100%;
-    min-height: clamp(12rem, 22vw, 18rem);
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0.85rem;
-    padding: 2.5rem max(1.25rem, 3vw) 2.75rem;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding: 1.75rem max(1.25rem, 3vw) 2rem;
     box-sizing: border-box;
     border-top: 1px solid color-mix(in oklab, var(--forest) 10%, transparent);
     background:
       radial-gradient(
-        ellipse 80% 70% at 50% 55%,
-        color-mix(in oklab, var(--sage) 8%, transparent) 0%,
-        transparent 65%
+        ellipse 70% 60% at 50% 50%,
+        color-mix(in oklab, var(--sage) 6%, transparent) 0%,
+        transparent 70%
       ),
-      #faf9f5;
+      var(--background);
   }
 
   .brand-signature__eyebrow {
@@ -1063,9 +1278,9 @@
 
   @media (max-width: 429px) {
     .brand-signature {
-      min-height: 11rem;
-      padding-block: 2rem;
-      gap: 0.65rem;
+      min-height: 0;
+      padding-block: 1.75rem;
+      gap: 0.55rem;
     }
 
     .brand-signature__wordmark {
@@ -1077,6 +1292,39 @@
     }
   }
 
+  /* Shared form controls — full width, box-border, focus ring not clipped */
+  .ff-form-control {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    line-height: 1.4;
+  }
+
+  .ff-form-control:focus {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 28%, transparent);
+  }
+
+  .ff-form-file {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    padding: 0.35rem 0;
+    font: inherit;
+    line-height: 1.4;
+  }
+
   .ff-section {
     position: relative;
     z-index: 1;
@@ -1084,7 +1332,8 @@
     width: min(92%, 1500px);
     margin-inline: auto;
     padding: 2.75rem 0;
-    overflow: hidden;
+    /* visible so focus rings / input borders are not clipped */
+    overflow: visible;
   }
 
   @media (min-width: 768px) {
@@ -1101,7 +1350,7 @@
     width: min(92%, 1500px);
     margin-inline: auto;
     padding: 2.25rem 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   @media (min-width: 900px) {
