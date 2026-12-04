@@ -1,5 +1,6 @@
 import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
+import { buildCanvasFont, ensureFontsLoaded } from "./font-loader";
 
 export interface ComposeOptions {
   canvas: HTMLCanvasElement;
@@ -98,7 +99,7 @@ function drawTextBlock(
 
   ctx.save();
   const fontSizePx = textSet.fontSize * 3;
-  ctx.font = `${textSet.fontWeight} ${fontSizePx}px ${textSet.fontFamily}`;
+  ctx.font = buildCanvasFont(textSet.fontWeight, fontSizePx, textSet.fontFamily);
   ctx.globalAlpha = textSet.opacity;
   ctx.textAlign = textSet.textAlign || "center";
   ctx.textBaseline = "middle";
@@ -280,6 +281,12 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
   const viewport = { ...DEFAULT_IMAGE_VIEWPORT, ...(options.viewport || {}) };
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable");
+
+  // Wait for catalogue fonts before measuring / painting glyphs.
+  await ensureFontsLoaded(
+    textSets.map((t) => t.fontFamily),
+    { weight: 700, sizePx: 72 }
+  );
 
   const bgImg = await loadImage(backgroundSrc);
   const srcW = bgImg.naturalWidth || bgImg.width;

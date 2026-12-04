@@ -33,32 +33,34 @@ const nextConfig = {
           source: "/:path*",
           headers: security,
         },
+        // credentialless keeps crossOriginIsolated (SharedArrayBuffer / @imgly)
+        // while allowing Google Fonts CSS/files that lack CORP headers.
         {
           source: "/app/:path*",
           headers: [
             { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-            { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+            { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
           ],
         },
         {
           source: "/studio/:path*",
           headers: [
             { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-            { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+            { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
           ],
         },
         {
           source: "/studio",
           headers: [
             { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-            { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+            { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
           ],
         },
         {
           source: "/remove-background",
           headers: [
             { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-            { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+            { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
           ],
         },
         {

@@ -139,12 +139,17 @@ export async function exportTextBehind(options: {
   onProgress?: (phase: string) => void;
 }): Promise<{ dataUrl: string; filename: string; bytes: number }> {
   options.onProgress?.("Waiting for fonts…");
-  if (typeof document !== "undefined" && "fonts" in document) {
-    try {
+  try {
+    const { ensureFontsLoaded } = await import("@/lib/editor/font-loader");
+    await ensureFontsLoaded(
+      options.textSets.map((t) => t.fontFamily),
+      { weight: 700, sizePx: 96 }
+    );
+    if (typeof document !== "undefined" && "fonts" in document) {
       await document.fonts.ready;
-    } catch {
-      /* ignore */
     }
+  } catch {
+    /* composeScene also ensures fonts; continue best-effort */
   }
 
   options.onProgress?.("Composing at full resolution…");

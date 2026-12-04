@@ -1,17 +1,30 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { viewportCssFilter } from "@/lib/editor/compose";
+import {
+  ensureFontLoaded,
+  quoteFontFamily,
+} from "@/lib/editor/font-loader";
 import { useScene } from "@/lib/editor/scene-context";
 import type { TextSet } from "@/lib/editor/types";
 import { cn } from "@/lib/utils";
 
-function TextLayerPreview({ textSet }: { textSet: TextSet }) {
+function TextLayerPreview({
+  textSet,
+  fontEpoch,
+}: {
+  textSet: TextSet;
+  fontEpoch: number;
+}) {
   if (textSet.visible === false) return null;
   const z = (textSet.depth || "behind") === "front" ? 5 : 2;
   return (
     <div
+      key={`${textSet.id}-${textSet.fontFamily}-${fontEpoch}`}
+      data-font-family={textSet.fontFamily}
       style={{
         position: "absolute",
         top: `${50 - textSet.top}%`,
@@ -27,7 +40,7 @@ function TextLayerPreview({ textSet }: { textSet: TextSet }) {
         textAlign: textSet.textAlign || "center",
         fontSize: `clamp(1.25rem, ${textSet.fontSize * 0.12}vw, ${textSet.fontSize}px)`,
         fontWeight: textSet.fontWeight,
-        fontFamily: textSet.fontFamily,
+        fontFamily: `${quoteFontFamily(textSet.fontFamily)}, sans-serif`,
         opacity: textSet.opacity,
         letterSpacing: `${textSet.letterSpacing}px`,
         lineHeight: textSet.lineHeight || 1.05,
@@ -67,6 +80,33 @@ export default function CanvasPreview({
     imageViewport,
     showBefore,
   } = state;
+  const [fontEpoch, setFontEpoch] = useState(0);
+  const fontKey = textSets
+    .map((t) => `${t.id}:${t.fontFamily}:${t.fontWeight}`)
+    .join("|");
+
+  useEffect(() => {
+    let cancelled = false;
+    const families = Array.from(
+      new Set(textSets.map((t) => t.fontFamily).filter(Boolean))
+    );
+    if (!families.length) return;
+    void (async () => {
+      await Promise.all(families.map((f) => ensureFontLoaded(f)));
+      if (!cancelled) setFontEpoch((n) => n + 1);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // fontKey captures family/weight changes without depending on full textSets identity
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontKey]);
+
+  useEffect(() => {
+    const onReady = () => setFontEpoch((n) => n + 1);
+    window.addEventListener("ff-font-ready", onReady);
+    return () => window.removeEventListener("ff-font-ready", onReady);
+  }, []);
 
   if (!selectedImage) {
     return null;
@@ -126,7 +166,11 @@ export default function CanvasPreview({
 
           {showLayers &&
             behind.map((textSet) => (
-              <TextLayerPreview key={textSet.id} textSet={textSet} />
+              <TextLayerPreview
+                key={textSet.id}
+                textSet={textSet}
+                fontEpoch={fontEpoch}
+              />
             ))}
 
           {activeForegroundUrl && showLayers && (
@@ -143,7 +187,11 @@ export default function CanvasPreview({
 
           {showLayers &&
             front.map((textSet) => (
-              <TextLayerPreview key={textSet.id} textSet={textSet} />
+              <TextLayerPreview
+                key={textSet.id}
+                textSet={textSet}
+                fontEpoch={fontEpoch}
+              />
             ))}
         </div>
       </div>

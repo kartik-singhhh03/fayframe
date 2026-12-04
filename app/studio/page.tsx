@@ -61,6 +61,11 @@ import {
   fileTypeCategory,
   imageSizeBucket,
 } from "@/lib/analytics/events";
+import { FREE_FONTS } from "@/constants/fonts";
+import {
+  ensureFontsLoaded,
+  PRO_UPGRADE_EVENT,
+} from "@/lib/editor/font-loader";
 
 function prefersMobilePhotoSheet() {
   if (typeof window === "undefined") return false;
@@ -179,6 +184,16 @@ function StudioWorkspace({
 
   useEffect(() => {
     track(AnalyticsEvents.editor_open, { tool_name: "text_behind_image" });
+  }, []);
+
+  useEffect(() => {
+    void ensureFontsLoaded(FREE_FONTS, { weight: 700, sizePx: 72 });
+  }, []);
+
+  useEffect(() => {
+    const onUpgrade = () => setPayOpen(true);
+    window.addEventListener(PRO_UPGRADE_EVENT, onUpgrade);
+    return () => window.removeEventListener(PRO_UPGRADE_EVENT, onUpgrade);
   }, []);
 
   /** Upload / replace must never open the plan modal — picker only. */

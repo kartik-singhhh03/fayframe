@@ -16,6 +16,7 @@ import {
   roundRectPath,
 } from "./geometry";
 import { createMulberry32 } from "./seeded-random";
+import { buildCanvasFont } from "@/lib/editor/font-loader";
 
 /** Cache deterministic grain tiles: key = `${seed}|${strength}|${tile}` */
 const grainTileCache = new Map<string, HTMLCanvasElement>();
@@ -298,7 +299,7 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, layer: TextLayer) {
   ctx.globalAlpha = layer.opacity;
   if (layer.blendMode) ctx.globalCompositeOperation = layer.blendMode;
   ctx.fillStyle = layer.color;
-  ctx.font = `${layer.fontWeight} ${layer.fontSize}px ${layer.fontFamily}`;
+  ctx.font = buildCanvasFont(layer.fontWeight, layer.fontSize, layer.fontFamily);
   ctx.textAlign = layer.align;
   ctx.textBaseline = "middle";
   if (layer.letterSpacing) {

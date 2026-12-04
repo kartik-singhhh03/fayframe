@@ -355,7 +355,14 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
   const updateTextSet = useCallback(
     (id: number, attribute: string, value: unknown) => {
       const target = state.textSets.find((set) => set.id === id);
-      if (target?.locked && attribute !== "locked") return;
+      if (!target) return;
+      if (target.locked && attribute !== "locked") return;
+      // Skip no-op updates (e.g. re-selecting the same font after load).
+      if (
+        (target as unknown as Record<string, unknown>)[attribute] === value
+      ) {
+        return;
+      }
       pushHistory(state);
       dispatch({
         type: "SET_TEXT_SETS",
