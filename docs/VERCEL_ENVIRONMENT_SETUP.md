@@ -12,9 +12,11 @@ Never commit real secrets. Copy names from `.env.example`.
 
 ## Variable groups
 
-### Public (`NEXT_PUBLIC_*`)
+### Public (`NEXT_PUBLIC_*`) — **required on Preview + Production**
+Without these, `next build` used to crash during SSG; the app now prerenders with placeholders, but **auth/Google sign-in will not work** until they are set for that Vercel environment.
+
 - `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_APP_URL` — canonical origin per environment (no localhost in Production)
-- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — assign to **Preview** and **Production** in Vercel → Settings → Environment Variables
 - `NEXT_PUBLIC_ADSENSE_CLIENT` (optional)
 - `NEXT_PUBLIC_LOCAL_EDITOR` — **false** in Preview/Production
 - `NEXT_PUBLIC_PRESENCE_DEMO` — never set in Production
