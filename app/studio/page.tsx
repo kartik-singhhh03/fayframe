@@ -55,6 +55,12 @@ import {
 } from "@/lib/editor/project-store";
 import type { SampleImage } from "@/lib/editor/samples";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics/track";
+import {
+  AnalyticsEvents,
+  fileTypeCategory,
+  imageSizeBucket,
+} from "@/lib/analytics/events";
 
 function prefersMobilePhotoSheet() {
   if (typeof window === "undefined") return false;
@@ -171,8 +177,15 @@ function StudioWorkspace({
     applyTextBehindPreset(preset.id, presetToTextSets(preset));
   }, [presetParam, applyTextBehindPreset]);
 
+  useEffect(() => {
+    track(AnalyticsEvents.editor_open, { tool_name: "text_behind_image" });
+  }, []);
+
   /** Upload / replace must never open the plan modal — picker only. */
   const handleUploadClick = () => {
+    track(AnalyticsEvents.image_upload_started, {
+      tool_name: "text_behind_image",
+    });
     if (prefersMobilePhotoSheet()) {
       setPhotoSheetOpen(true);
       return;
@@ -201,8 +214,31 @@ function StudioWorkspace({
       setPayOpen(true);
       return;
     }
-    await processFile(file);
-    await consumeGenerationIfNeeded();
+    const typeCat = fileTypeCategory(file.type || file.name);
+    const sizeBucket = imageSizeBucket(file.size);
+    track(AnalyticsEvents.image_upload_completed, {
+      tool_name: "text_behind_image",
+      file_type: typeCat,
+      image_size_bucket: sizeBucket,
+    });
+    track(AnalyticsEvents.generation_started, {
+      tool_name: "text_behind_image",
+      file_type: typeCat,
+    });
+    try {
+      await processFile(file);
+      track(AnalyticsEvents.generation_completed, {
+        tool_name: "text_behind_image",
+        file_type: typeCat,
+      });
+      await consumeGenerationIfNeeded();
+    } catch (error) {
+      track(AnalyticsEvents.generation_failed, {
+        tool_name: "text_behind_image",
+        file_type: typeCat,
+      });
+      throw error;
+    }
   };
 
   const onFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -211,6 +247,10 @@ function StudioWorkspace({
     try {
       await runCompositionFromFile(file);
     } catch (error) {
+      track(AnalyticsEvents.image_upload_failed, {
+        tool_name: "text_behind_image",
+        file_type: fileTypeCategory(file.type || file.name),
+      });
       const message =
         error instanceof Error ? error.message : "Upload failed";
       window.alert(

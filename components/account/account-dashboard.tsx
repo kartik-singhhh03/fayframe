@@ -157,6 +157,9 @@ export default function AccountDashboard() {
 
   const signOut = async () => {
     setSigningOut(true);
+    const { track } = await import("@/lib/analytics/track");
+    const { AnalyticsEvents } = await import("@/lib/analytics/events");
+    track(AnalyticsEvents.logout, { method: "google" });
     await supabase.auth.signOut();
     router.push("/");
     router.refresh();
@@ -341,11 +344,9 @@ export default function AccountDashboard() {
             <p className="mt-4 text-xs text-muted-foreground">
               Pro from {monthlyPrice.display}/month or {yearlyPrice.display}
               /year ({monthlyPrice.currency} catalogue).{" "}
-              {me.proCheckoutAvailable === true ||
-              (me.proCheckoutAvailable !== false &&
-                (me.liveCheckoutEnabled || me.environment !== "live_mode"))
+              {me.proCheckoutAvailable === true
                 ? "Checkout opens in a secure payment window."
-                : "Pro checkout is temporarily unavailable while billing setup is being finalized."}
+                : "Pro checkout is temporarily unavailable while billing setup is being finalized. Free creative tools remain available."}
             </p>
           )}
         </section>

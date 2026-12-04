@@ -308,18 +308,116 @@ export function isMerchantNotLiveError(error: unknown): boolean {
 }
 
 export const CUSTOMER_CHECKOUT_UNAVAILABLE =
-  "Pro checkout is temporarily unavailable while billing setup is being finalized. Free tools remain available.";
+  "Pro checkout is temporarily unavailable while billing setup is being finalized. Free creative tools remain available.";
 
 export const CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE =
   "Sponsorship checkout is temporarily unavailable while billing setup is being finalized.";
 
+export type CheckoutClientErrorCode =
+  | "checkout_disabled"
+  | "merchant_not_live"
+  | "authentication_required"
+  | "invalid_product"
+  | "product_unavailable"
+  | "provider_unavailable"
+  | "unexpected_error";
+
 export function sanitizeCheckoutClientError(raw: string): string {
   if (
-    /MERCHANT_NOT_LIVE|Live payments not enabled|DODO_|LIVE_CHECKOUT|environment variable|webhook|product_id/i.test(
+    /MERCHANT_NOT_LIVE|Live payments not enabled|DODO_|LIVE_CHECKOUT|environment variable|webhook|product_id|Request failed with status code|status code 403|status code 503|status code 500/i.test(
       raw
     )
   ) {
     return CUSTOMER_CHECKOUT_UNAVAILABLE;
   }
   return raw;
+}
+
+/** Map Axios / fetch failures to safe customer copy + machine code. */
+export function resolveCheckoutClientError(error: unknown): {
+  message: string;
+  code: CheckoutClientErrorCode;
+  status?: number;
+} {
+  const status =
+    error &&
+    typeof error === "object" &&
+    "response" in error &&
+    error.response &&
+    typeof error.response === "object" &&
+    "status" in error.response
+      ? Number((error.response as { status?: number }).status)
+      : undefined;
+
+  const data =
+    error &&
+    typeof error === "object" &&
+    "response" in error &&
+    error.response &&
+    typeof error.response === "object" &&
+    "data" in error.response
+      ? (error.response as { data?: { error?: string; code?: string } }).data
+      : undefined;
+
+  const serverCode = typeof data?.code === "string" ? data.code : "";
+  const serverError = typeof data?.error === "string" ? data.error : "";
+
+  if (status === 401 || serverCode === "authentication_required") {
+    return {
+      message: "Sign in with Google to upgrade to Fayframe Pro.",
+      code: "authentication_required",
+      status,
+    };
+  }
+  if (
+    serverCode === "merchant_not_live" ||
+    /MERCHANT_NOT_LIVE|Live payments not enabled/i.test(serverError)
+  ) {
+    return {
+      message: CUSTOMER_CHECKOUT_UNAVAILABLE,
+      code: "merchant_not_live",
+      status,
+    };
+  }
+  if (
+    status === 403 ||
+    serverCode === "checkout_disabled" ||
+    /temporarily unavailable while billing setup/i.test(serverError)
+  ) {
+    return {
+      message: CUSTOMER_CHECKOUT_UNAVAILABLE,
+      code: "checkout_disabled",
+      status,
+    };
+  }
+  if (status === 400 || serverCode === "invalid_product") {
+    return {
+      message: CUSTOMER_CHECKOUT_UNAVAILABLE,
+      code: "invalid_product",
+      status,
+    };
+  }
+  if (status === 503 || serverCode === "product_unavailable") {
+    return {
+      message: CUSTOMER_CHECKOUT_UNAVAILABLE,
+      code: "product_unavailable",
+      status,
+    };
+  }
+  if (status && status >= 500) {
+    return {
+      message: CUSTOMER_CHECKOUT_UNAVAILABLE,
+      code: "provider_unavailable",
+      status,
+    };
+  }
+
+  const raw =
+    serverError ||
+    (error instanceof Error ? error.message : "Checkout failed");
+  return {
+    message: sanitizeCheckoutClientError(raw),
+    code: "unexpected_error",
+    status,
+  };
 }

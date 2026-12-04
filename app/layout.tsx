@@ -8,6 +8,7 @@ import UserProvider from "@/providers/UserProvider";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import AdSenseScript from "@/components/ads/adsense-script";
+import AnalyticsShell from "@/components/analytics/analytics-shell";
 import { getAdSenseConfig } from "@/lib/ads/adsense-config";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -136,11 +137,13 @@ export default function RootLayout({
               enableSystem={false}
               disableTransitionOnChange
             >
-              <AdSenseScript />
-              {children}
-              <Analytics />
-              <SpeedInsights />
-              <Toaster />
+              <AnalyticsShell>
+                <AdSenseScript />
+                {children}
+                <Analytics />
+                <SpeedInsights />
+                <Toaster />
+              </AnalyticsShell>
             </ThemeProvider>
           </UserProvider>
         </SupabaseProvider>

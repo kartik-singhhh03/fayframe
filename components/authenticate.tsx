@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { FcGoogle } from "react-icons/fc";
 import { useSupabaseClient } from "@supabase/auth-helpers-react";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 type AuthenticateProps = {
   /** Where Supabase should return after Google OAuth */
@@ -39,6 +41,8 @@ const Authenticate = ({
         ? redirectTo
         : `${origin}${redirectTo.startsWith("/") ? "" : "/"}${redirectTo}`
       : `${origin}/account`;
+
+    track(AnalyticsEvents.login, { method: "google" });
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",

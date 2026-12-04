@@ -21,6 +21,8 @@ import {
 } from "@/lib/editor/export";
 import type { ImageViewport, TextSet } from "@/lib/editor/types";
 import { maxFreeExportEdge } from "@/lib/billing/features";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 interface ExportModalProps {
   open: boolean;
@@ -69,6 +71,18 @@ export default function ExportModal({
     setError("");
     setBusy(true);
     setBytes(null);
+    const exportFormat =
+      format === "application/pdf"
+        ? "pdf"
+        : format.includes("webp")
+          ? "webp"
+          : format.includes("jpeg")
+            ? "jpeg"
+            : "png";
+    track(AnalyticsEvents.export_started, {
+      tool_name: "text_behind_image",
+      export_format: exportFormat,
+    });
     try {
       if (format === "application/pdf" && !isPro) {
         throw new Error("PDF export requires Pro");
@@ -101,7 +115,15 @@ export default function ExportModal({
       downloadExport(result.dataUrl, result.filename);
       onPrefsChange?.({ sizeId, format });
       setProgress("Done");
+      track(AnalyticsEvents.export_completed, {
+        tool_name: "text_behind_image",
+        export_format: exportFormat,
+      });
     } catch (e) {
+      track(AnalyticsEvents.export_failed, {
+        tool_name: "text_behind_image",
+        export_format: exportFormat,
+      });
       setError(e instanceof Error ? e.message : "Export failed");
       setProgress("");
     } finally {

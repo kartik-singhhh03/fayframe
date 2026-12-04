@@ -33,6 +33,12 @@ import {
   type SampleImage,
 } from "@/lib/editor/samples";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics/track";
+import {
+  AnalyticsEvents,
+  fileTypeCategory,
+  imageSizeBucket,
+} from "@/lib/analytics/events";
 
 type PreviewBg = "checker" | "white" | "black" | "custom";
 type MobileTab = "refine" | "background" | "adjust" | "export";
@@ -84,6 +90,7 @@ export default function RemoveBgWorkspace({
 
   useEffect(() => {
     setPortalReady(true);
+    track(AnalyticsEvents.remove_bg_open, { tool_name: "remove_background" });
   }, []);
 
   useEffect(() => {
@@ -124,6 +131,9 @@ export default function RemoveBgWorkspace({
     setBusy(true);
     setError("");
     setProgress("Loading segmentation model…");
+    track(AnalyticsEvents.background_removal_started, {
+      tool_name: "remove_background",
+    });
     try {
       const blob = await segmentSubject({
         source: sourceUrl,
@@ -144,10 +154,16 @@ export default function RemoveBgWorkspace({
       });
       setRefinedUrl(null);
       setProgress("Done");
+      track(AnalyticsEvents.background_removal_completed, {
+        tool_name: "remove_background",
+      });
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") {
         setProgress("Cancelled");
       } else {
+        track(AnalyticsEvents.background_removal_failed, {
+          tool_name: "remove_background",
+        });
         setError(
           e instanceof Error
             ? e.message
@@ -167,6 +183,11 @@ export default function RemoveBgWorkspace({
       setError(invalid);
       return;
     }
+    track(AnalyticsEvents.image_upload_completed, {
+      tool_name: "remove_background",
+      file_type: fileTypeCategory(file.type || file.name),
+      image_size_bucket: imageSizeBucket(file.size),
+    });
     resetAll();
     const url = URL.createObjectURL(file);
     setOriginalUrl(url);
@@ -220,6 +241,14 @@ export default function RemoveBgWorkspace({
       a.download = result.filename;
       a.click();
       setExportProgress("Downloaded");
+      track(AnalyticsEvents.download_completed, {
+        tool_name: "remove_background",
+        export_format: format.includes("webp")
+          ? "webp"
+          : format.includes("jpeg")
+            ? "jpeg"
+            : "png",
+      });
     } catch (e) {
       setExportProgress(e instanceof Error ? e.message : "Export failed");
     }

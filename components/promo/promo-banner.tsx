@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import type { PromoCampaignPublic } from "@/lib/promo-campaigns/types";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 function setPromoOffset(px: number) {
   if (typeof document === "undefined") return;
@@ -130,6 +132,9 @@ export default function PromoBanner() {
         }
         setCampaign(next);
         setHidden(false);
+        track(AnalyticsEvents.campaign_impression, {
+          campaign_id: next.id.slice(0, 36),
+        });
         void fetch("/api/promotions/event", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -185,6 +190,9 @@ export default function PromoBanner() {
     persistDismiss(campaign);
     setHidden(true);
     setPromoOffset(0);
+    track(AnalyticsEvents.campaign_dismiss, {
+      campaign_id: campaign.id.slice(0, 36),
+    });
     void fetch("/api/promotions/event", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -197,6 +205,9 @@ export default function PromoBanner() {
   };
 
   const onCta = () => {
+    track(AnalyticsEvents.campaign_click, {
+      campaign_id: campaign.id.slice(0, 36),
+    });
     void fetch("/api/promotions/event", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

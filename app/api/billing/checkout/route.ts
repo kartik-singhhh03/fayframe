@@ -40,7 +40,13 @@ export async function POST(req: Request) {
         planKey,
       });
       return NextResponse.json(
-        { error: CUSTOMER_CHECKOUT_UNAVAILABLE },
+        {
+          error: CUSTOMER_CHECKOUT_UNAVAILABLE,
+          code:
+            readiness.proBlockReason === "merchant_live_unconfirmed"
+              ? "merchant_not_live"
+              : "checkout_disabled",
+        },
         { status: 403 }
       );
     }
@@ -52,7 +58,10 @@ export async function POST(req: Request) {
 
     if (!session?.user) {
       return NextResponse.json(
-        { error: "Authentication required" },
+        {
+          error: "Authentication required",
+          code: "authentication_required",
+        },
         { status: 401 }
       );
     }
@@ -187,6 +196,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: CUSTOMER_CHECKOUT_UNAVAILABLE,
+        code: "provider_unavailable",
       },
       { status: 503 }
     );

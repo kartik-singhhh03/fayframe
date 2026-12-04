@@ -42,11 +42,11 @@ function computeProCheckoutAvailable(input) {
 
 function sanitizeCheckoutClientError(raw) {
   if (
-    /MERCHANT_NOT_LIVE|Live payments not enabled|DODO_|LIVE_CHECKOUT|environment variable|webhook|product_id/i.test(
+    /MERCHANT_NOT_LIVE|Live payments not enabled|DODO_|LIVE_CHECKOUT|environment variable|webhook|product_id|Request failed with status code|status code 403|status code 503|status code 500/i.test(
       raw
     )
   ) {
-    return "Pro checkout is temporarily unavailable while billing setup is being finalized. Free tools remain available.";
+    return "Pro checkout is temporarily unavailable while billing setup is being finalized. Free creative tools remain available.";
   }
   return raw;
 }
@@ -111,6 +111,10 @@ assert.equal(
 assert.match(
   sanitizeCheckoutClientError("403 Live payments not enabled for merchant"),
   /temporarily unavailable/i
+);
+assert.match(
+  sanitizeCheckoutClientError("Request failed with status code 403"),
+  /Free creative tools remain available/
 );
 
 console.log("test-checkout-readiness: ok");

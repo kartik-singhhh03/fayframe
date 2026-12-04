@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <SiteHeader />
       <article className="ff-section mx-auto max-w-3xl space-y-4 text-sm leading-relaxed text-muted-foreground">
         <h1 className="text-4xl text-foreground">Privacy Policy</h1>
-        <p>Last updated: 4 December 2026</p>
+        <p>Last updated: 5 December 2026</p>
         <h2 className="text-xl text-foreground">Image processing</h2>
         <p>
           Text Behind Image and Remove Background run subject segmentation in
@@ -44,14 +44,38 @@ export default function PrivacyPage() {
           </a>
           .
         </p>
-        <h2 className="text-xl text-foreground">Analytics and ads</h2>
+        <h2 className="text-xl text-foreground">Analytics and cookies</h2>
         <p>
-          Vercel Analytics / Speed Insights may collect aggregated usage metrics.
-          Google AdSense advertising on Fayframe is disabled by default. When
-          advertising is enabled, a Display Ad unit may appear only on the
-          homepage between the closing call-to-action and the brand signature —
-          not on editor canvases, upload/download controls, pricing checkout, or
-          account pages. Ads are not Auto Ads site-wide.
+          Fayframe uses essential first-party storage for authentication sessions,
+          security, billing integrity, and core product functions. These are
+          required for the service to work and are not treated as optional
+          marketing analytics.
+        </p>
+        <p>
+          With your permission, Fayframe may load Google Analytics 4 (GA4) to
+          understand aggregated product usage (page views, tool opens, conversion
+          funnel steps). Analytics is off by default worldwide until you accept
+          it in the privacy banner or Cookie preferences. We do not send emails,
+          names, uploaded images, design text, or authentication tokens to Google
+          Analytics. You can withdraw analytics consent at any time via Cookie
+          preferences in the site footer.
+        </p>
+        <p>
+          Consent choices are stored in a minimal first-party record (categories,
+          consent version, and timestamp) in your browser. This banner is a
+          conservative opt-in baseline and does not by itself guarantee legal
+          compliance in every jurisdiction; independent legal review remains
+          required for GDPR/ePrivacy, UK PECR, India DPDP, US state laws, LGPD,
+          and similar frameworks.
+        </p>
+        <p>
+          Vercel Analytics / Speed Insights may collect aggregated performance
+          metrics separately from GA4. Google AdSense advertising on Fayframe
+          remains disabled by default and is not enabled by analytics consent.
+          When advertising is enabled in the future, a Display Ad unit may appear
+          only on the homepage between the closing call-to-action and the brand
+          signature — not on editor canvases, upload/download controls, pricing
+          checkout, or account pages. Ads are not Auto Ads site-wide.
         </p>
         <p>
           For visitors in the European Economic Area (EEA), the United Kingdom,

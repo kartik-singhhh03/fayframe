@@ -8,6 +8,8 @@ import SponsorCard, { SponsorEmptySlot } from "@/components/sponsors/sponsor-car
 import { SPONSOR_PRICING } from "@/lib/sponsors/pricing";
 import type { SponsorSlotPublic } from "@/lib/sponsors/types";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 type Props = {
   sponsorContactEmail?: string | null;
@@ -105,6 +107,9 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
   const submit = async () => {
     setBusy(true);
     setError("");
+    track(AnalyticsEvents.sponsor_application_started, {
+      slot_number: slotNumber,
+    });
     try {
       const applyRes = await fetch("/api/sponsors/apply", {
         method: "POST",
@@ -126,6 +131,9 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
       const applyData = await applyRes.json();
       if (!applyRes.ok) throw new Error(applyData.error || "Apply failed");
       setSubmittedId(applyData.applicationId);
+      track(AnalyticsEvents.sponsor_application_submitted, {
+        slot_number: slotNumber,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {

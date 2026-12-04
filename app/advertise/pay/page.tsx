@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
 import { Button } from "@/components/ui/button";
+import { CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE } from "@/lib/billing/checkout-readiness";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 /**
  * Approval payment landing — reads applicationId.paymentToken from hash,
@@ -39,13 +42,29 @@ export default function AdvertisePayPage() {
         // Clear hash so token is not left in the address bar / history.
         window.history.replaceState(null, "", "/advertise/pay");
 
+        track(AnalyticsEvents.campaign_checkout_started, {
+          surface: "sponsor",
+        });
         const res = await fetch("/api/sponsors/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ applicationId, paymentToken }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Could not start checkout");
+        if (!res.ok) {
+          const msg = String(data.error || "");
+          if (
+            res.status === 403 ||
+            /temporarily unavailable|MERCHANT_NOT_LIVE|checkout/i.test(msg)
+          ) {
+            throw new Error(CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE);
+          }
+          throw new Error(
+            /product_id|DODO_|webhook|environment/i.test(msg)
+              ? CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE
+              : msg || "Could not start checkout"
+          );
+        }
         if (!data.checkout_url) {
           throw new Error(
             "Checkout could not start. Please try again or contact support."
@@ -56,7 +75,12 @@ export default function AdvertisePayPage() {
         }
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Payment start failed");
+          const raw = e instanceof Error ? e.message : "Payment start failed";
+          setError(
+            /product_id|DODO_|webhook|MERCHANT_NOT_LIVE|status code/i.test(raw)
+              ? CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE
+              : raw
+          );
           setBusy(false);
         }
       }

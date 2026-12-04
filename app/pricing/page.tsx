@@ -15,10 +15,11 @@ import {
 } from "@/lib/billing/plans";
 import {
   CUSTOMER_CHECKOUT_UNAVAILABLE,
-  sanitizeCheckoutClientError,
+  resolveCheckoutClientError,
 } from "@/lib/billing/checkout-readiness";
 import { useUser } from "@/hooks/useUser";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics/track";
 
 export default function PricingPage() {
   const { user, isLoading: userLoading } = useUser();
@@ -101,6 +102,11 @@ export default function PricingPage() {
     }
 
     setLoadingPlan(planKey);
+    track("begin_checkout", {
+      item_category: "pro_plan",
+      plan_key: planKey,
+      billing_interval: planKey === "pro_yearly" ? "year" : "month",
+    });
     try {
       const { data } = await axios.post("/api/billing/checkout", {
         planKey,
@@ -112,15 +118,17 @@ export default function PricingPage() {
       }
       throw new Error(data?.error || "Missing checkout URL");
     } catch (error) {
-      const raw =
-        axios.isAxiosError(error) && error.response?.data?.error
-          ? String(error.response.data.error)
-          : error instanceof Error
-            ? error.message
-            : "Could not start checkout.";
+      const resolved = resolveCheckoutClientError(error);
+      if (resolved.code === "authentication_required") {
+        toast({ title: "Sign in required", description: resolved.message });
+        window.location.assign(
+          `/account?next=${encodeURIComponent(pricingReturnPath())}`
+        );
+        return;
+      }
       toast({
         title: "Checkout unavailable",
-        description: sanitizeCheckoutClientError(raw),
+        description: resolved.message || CUSTOMER_CHECKOUT_UNAVAILABLE,
         variant: "destructive",
       });
     } finally {

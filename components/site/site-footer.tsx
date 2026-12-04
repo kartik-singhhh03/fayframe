@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FaLinkedin, FaXTwitter } from "react-icons/fa6";
 import BrandLogo from "@/components/site/brand-logo";
+import CookiePreferencesLink from "@/components/site/cookie-preferences-link";
 
 const FOUNDER_LINKS = [
   {
@@ -56,6 +57,7 @@ export default function SiteFooter() {
           <Link href="/pricing">Pricing</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <CookiePreferencesLink />
           <Link href="/account">Account</Link>
         </div>
       </div>
