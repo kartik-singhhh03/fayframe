@@ -69,28 +69,21 @@ const PlanCard: React.FC<Plan> = ({ userDetails, userEmail, title, description, 
     const handleCancelSubscription = async () => {
         setLoading(true);
         try {
-            const response = await fetch('/api/cancel-subscription', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ subscription_id: userDetails.subscription_id }),
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to cancel subscription');
+            const portal = await fetch("/api/billing/portal");
+            const data = await portal.json();
+            if (!portal.ok || !data.portal_url) {
+                throw new Error(data.error || "Open billing portal failed");
             }
-
-            toast({
-                title: "Your subscription has been cancelled",
-            })
-            window.location.reload()
+            window.location.href = data.portal_url;
         } catch (error) {
-            console.error('Error cancelling subscription:', error);
+            console.error("Error opening portal:", error);
             toast({
                 title: "Error",
-                description: "Failed to cancel subscription",
-                variant: "destructive"
+                description:
+                    error instanceof Error
+                        ? error.message
+                        : "Failed to open Dodo customer portal",
+                variant: "destructive",
             });
         } finally {
             setLoading(false);
@@ -196,41 +189,21 @@ const PayDialog: React.FC<PayDialogProps> = ({ userDetails, userEmail, isOpen, o
   const handleCancelSubscription = async () => {
     setLoading(true);
     try {
-      // Prefer Dodo customer portal for cancellations when linked.
-      const portal = await fetch('/api/billing/portal');
-      if (portal.ok) {
-        const data = await portal.json();
-        if (data.portal_url) {
-          window.location.href = data.portal_url;
-          return;
-        }
+      const portal = await fetch("/api/billing/portal");
+      const data = await portal.json();
+      if (!portal.ok || !data.portal_url) {
+        throw new Error(data.error || "Open billing portal failed");
       }
-
-      // Legacy Stripe cancel kept temporarily until Dodo is fully live.
-      const response = await fetch('/api/cancel-subscription', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          subscription_id: userDetails.dodo_subscription_id || userDetails.subscription_id,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to cancel subscription');
-      }
-
-      toast({
-        title: "Your subscription has been cancelled",
-      })
-      window.location.reload()
+      window.location.href = data.portal_url;
     } catch (error) {
-      console.error('Error cancelling subscription:', error);
+      console.error("Error opening portal:", error);
       toast({
         title: "Error",
-        description: "Failed to cancel subscription",
-        variant: "destructive"
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to open Dodo customer portal",
+        variant: "destructive",
       });
     } finally {
       setLoading(false);
@@ -328,13 +301,15 @@ const PayDialog: React.FC<PayDialogProps> = ({ userDetails, userEmail, isOpen, o
                 <CardTitle className="mb-2">Pro</CardTitle>
                 <div className="flex items-center justify-center mb-2">
                   <span className="font-bold text-6xl">
-                    ${isAnnual ? '7' : '9'}
+                    {isAnnual ? "$24.99" : "$2.99"}
                   </span>
-                  <span className="text-muted-foreground ml-2">/month</span>
+                  <span className="text-muted-foreground ml-2">
+                    /{isAnnual ? "year" : "month"}
+                  </span>
                 </div>
                 {isAnnual && (
                   <Badge className="uppercase w-max self-center">
-                    Most popular
+                    ~30% vs monthly
                   </Badge>
                 )}
               </CardHeader>

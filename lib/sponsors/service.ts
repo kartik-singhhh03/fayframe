@@ -1,0 +1,331 @@
+import { createServiceSupabase } from "@/lib/billing/entitlements";
+import {
+  SLOT_COUNT,
+  SLOT_HOLD_MINUTES,
+  resolveSponsorPricing,
+} from "@/lib/sponsors/pricing";
+import type { BillingCountry } from "@/lib/billing/plans";
+import type {
+  SponsorApplicationStatus,
+  SponsorCreative,
+  SponsorPlacement,
+  SponsorSlotPublic,
+} from "@/lib/sponsors/types";
+import { canTransitionSponsorStatus } from "@/lib/sponsors/types";
+
+export function serviceDb() {
+  return createServiceSupabase();
+}
+
+export async function releaseExpiredHolds() {
+  const db = serviceDb();
+  const { data, error } = await db.rpc("sponsor_release_expired_holds");
+  if (error) {
+    // Fallback without RPC (migration not applied yet)
+    console.warn("sponsor_release_expired_holds", error.message);
+    return 0;
+  }
+  return Number(data || 0);
+}
+
+export async function listSlotsPublic(
+  country: BillingCountry
+): Promise<SponsorSlotPublic[]> {
+  await releaseExpiredHolds();
+  const db = serviceDb();
+  const pricing = resolveSponsorPricing(country);
+  const priceLabel = `${pricing.introDisplay} first month`;
+
+  const { data: slots, error } = await db
+    .from("sponsor_slots")
+    .select("slot_number,status,held_until,current_application_id")
+    .order("slot_number", { ascending: true });
+
+  if (error || !slots?.length) {
+    // Graceful empty inventory before migration
+    return Array.from({ length: SLOT_COUNT }, (_, i) => ({
+      slotNumber: i + 1,
+      status: "unavailable" as const,
+      heldUntil: null,
+      priceLabel,
+      active: null,
+    }));
+  }
+
+  const activeIds = slots
+    .filter((s) => s.status === "active" && s.current_application_id)
+    .map((s) => s.current_application_id as string);
+
+  let creatives: Record<string, SponsorCreative> = {};
+  if (activeIds.length) {
+    const { data: apps } = await db
+      .from("sponsor_applications")
+      .select("id,slot_number,brand_name,tagline,logo_public_url,destination_url")
+      .in("id", activeIds)
+      .eq("application_status", "active");
+    for (const a of apps || []) {
+      if (!a.logo_public_url) continue;
+      creatives[a.id] = {
+        id: a.id,
+        slotNumber: a.slot_number,
+        brandName: a.brand_name,
+        tagline: a.tagline,
+        logoUrl: a.logo_public_url,
+        destinationUrl: a.destination_url,
+      };
+    }
+  }
+
+  return slots.map((s) => {
+    const active =
+      s.status === "active" && s.current_application_id
+        ? creatives[s.current_application_id] || null
+        : null;
+    return {
+      slotNumber: s.slot_number,
+      status: s.status,
+      heldUntil: s.held_until,
+      priceLabel,
+      active,
+    };
+  });
+}
+
+export async function listActiveCreatives(): Promise<SponsorCreative[]> {
+  const db = serviceDb();
+  const { data, error } = await db.from("sponsor_public_active").select("*");
+  if (error || !data) {
+    // Fallback query
+    const { data: apps } = await db
+      .from("sponsor_applications")
+      .select("id,slot_number,brand_name,tagline,logo_public_url,destination_url")
+      .eq("application_status", "active");
+    return (apps || [])
+      .filter((a) => a.logo_public_url)
+      .map((a) => ({
+        id: a.id,
+        slotNumber: a.slot_number,
+        brandName: a.brand_name,
+        tagline: a.tagline,
+        logoUrl: a.logo_public_url as string,
+        destinationUrl: a.destination_url,
+      }));
+  }
+  return data.map((a) => ({
+    id: a.id,
+    slotNumber: a.slot_number,
+    brandName: a.brand_name,
+    tagline: a.tagline,
+    logoUrl: a.logo_public_url,
+    destinationUrl: a.destination_url,
+  }));
+}
+
+/** Fair rotate two creatives for tool pages. */
+export function pickToolSponsors(
+  all: SponsorCreative[],
+  seed: number,
+  count = 2
+): SponsorCreative[] {
+  if (all.length === 0) return [];
+  const sorted = [...all].sort((a, b) => a.slotNumber - b.slotNumber);
+  const start = Math.abs(seed) % sorted.length;
+  const out: SponsorCreative[] = [];
+  for (let i = 0; i < Math.min(count, sorted.length); i++) {
+    out.push(sorted[(start + i) % sorted.length]);
+  }
+  return out;
+}
+
+export async function transitionApplication(
+  applicationId: string,
+  to: SponsorApplicationStatus,
+  extra: Record<string, unknown> = {}
+) {
+  const db = serviceDb();
+  const { data: app, error } = await db
+    .from("sponsor_applications")
+    .select("application_status")
+    .eq("id", applicationId)
+    .maybeSingle();
+  if (error || !app) throw new Error("Application not found");
+  const from = app.application_status as SponsorApplicationStatus;
+  if (!canTransitionSponsorStatus(from, to)) {
+    throw new Error(`Invalid status transition ${from} → ${to}`);
+  }
+  const { error: upErr } = await db
+    .from("sponsor_applications")
+    .update({ application_status: to, updated_at: new Date().toISOString(), ...extra })
+    .eq("id", applicationId);
+  if (upErr) throw upErr;
+}
+
+export async function reserveSlot(slotNumber: number, applicationId: string) {
+  const db = serviceDb();
+  const { data, error } = await db.rpc("sponsor_reserve_slot", {
+    p_slot_number: slotNumber,
+    p_application_id: applicationId,
+    p_hold_minutes: SLOT_HOLD_MINUTES,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; error?: string; held_until?: string; slot_id?: string };
+}
+
+export async function recordImpression(
+  applicationId: string,
+  placement: SponsorPlacement
+) {
+  const db = serviceDb();
+  const day = new Date().toISOString().slice(0, 10);
+  const { data: existing } = await db
+    .from("sponsor_daily_stats")
+    .select("id,impressions")
+    .eq("sponsor_application_id", applicationId)
+    .eq("date", day)
+    .eq("placement", placement)
+    .maybeSingle();
+  if (existing) {
+    await db
+      .from("sponsor_daily_stats")
+      .update({ impressions: (existing.impressions || 0) + 1 })
+      .eq("id", existing.id);
+  } else {
+    await db.from("sponsor_daily_stats").insert({
+      sponsor_application_id: applicationId,
+      date: day,
+      placement,
+      impressions: 1,
+      clicks: 0,
+    });
+  }
+}
+
+export async function recordClick(applicationId: string, placement: SponsorPlacement) {
+  const db = serviceDb();
+  const day = new Date().toISOString().slice(0, 10);
+  const { data: existing } = await db
+    .from("sponsor_daily_stats")
+    .select("id,clicks")
+    .eq("sponsor_application_id", applicationId)
+    .eq("date", day)
+    .eq("placement", placement)
+    .maybeSingle();
+  if (existing) {
+    await db
+      .from("sponsor_daily_stats")
+      .update({ clicks: (existing.clicks || 0) + 1 })
+      .eq("id", existing.id);
+  } else {
+    await db.from("sponsor_daily_stats").insert({
+      sponsor_application_id: applicationId,
+      date: day,
+      placement,
+      impressions: 0,
+      clicks: 1,
+    });
+  }
+}
+
+export async function auditAdmin(input: {
+  adminUserId?: string | null;
+  applicationId?: string | null;
+  action: string;
+  reason?: string;
+  meta?: Record<string, unknown>;
+}) {
+  const db = serviceDb();
+  await db.from("sponsor_admin_audit_log").insert({
+    admin_user_id: input.adminUserId || null,
+    application_id: input.applicationId || null,
+    action: input.action,
+    reason: input.reason || null,
+    meta: input.meta || null,
+  });
+}
+
+export async function hasSponsorWebhookEvent(eventId: string) {
+  const db = serviceDb();
+  const { data } = await db
+    .from("sponsor_webhook_events")
+    .select("id,processing_status")
+    .eq("dodo_event_id", eventId)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+/**
+ * Claim an event for processing. Returns:
+ * - "claimed" if this worker should process
+ * - "duplicate" if already processed or another worker claimed it
+ */
+export async function beginSponsorWebhookEvent(input: {
+  eventId: string;
+  eventType: string;
+  payload: unknown;
+}): Promise<"claimed" | "duplicate"> {
+  const db = serviceDb();
+  const { data: existing } = await db
+    .from("sponsor_webhook_events")
+    .select("id,processing_status")
+    .eq("dodo_event_id", input.eventId)
+    .maybeSingle();
+
+  if (existing) {
+    if (existing.processing_status === "failed") {
+      await db
+        .from("sponsor_webhook_events")
+        .update({
+          processing_status: "processing",
+          processed_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id)
+        .eq("processing_status", "failed");
+      return "claimed";
+    }
+    return "duplicate";
+  }
+
+  const { error } = await db.from("sponsor_webhook_events").insert({
+    dodo_event_id: input.eventId,
+    event_type: input.eventType,
+    payload: input.payload as object,
+    processing_status: "processing",
+  });
+  if (error) {
+    if (error.message.toLowerCase().includes("duplicate")) return "duplicate";
+    throw error;
+  }
+  return "claimed";
+}
+
+export async function completeSponsorWebhookEvent(eventId: string) {
+  const db = serviceDb();
+  await db
+    .from("sponsor_webhook_events")
+    .update({
+      processing_status: "processed",
+      processed_at: new Date().toISOString(),
+    })
+    .eq("dodo_event_id", eventId);
+}
+
+export async function failSponsorWebhookEvent(eventId: string, reason: string) {
+  const db = serviceDb();
+  await db
+    .from("sponsor_webhook_events")
+    .update({
+      processing_status: "failed",
+      payload_hash: reason.slice(0, 200),
+      processed_at: new Date().toISOString(),
+    })
+    .eq("dodo_event_id", eventId);
+}
+
+export async function recordSponsorWebhookEvent(input: {
+  eventId: string;
+  eventType: string;
+  payload: unknown;
+}) {
+  await beginSponsorWebhookEvent(input);
+  await completeSponsorWebhookEvent(input.eventId);
+}

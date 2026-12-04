@@ -1,0 +1,21 @@
+# Fayframe
+
+> Browser-based Text Behind Image editor and Remove Background tool.
+
+## Primary tools
+- /text-behind-image — Product overview for text-behind-subject editing
+- /studio — Free Text Behind Image editor (noindex)
+- /remove-background — Standalone background remover with transparent export
+- /pricing — Free vs Pro (Dodo Payments)
+
+## Guides
+- /how-to-use-text-behind-image
+- /how-to-remove-background
+
+## Company
+- /about
+- /contact
+- /privacy
+- /terms
+
+Processing note: subject segmentation runs on-device via @imgly/background-removal. Source photos are not uploaded for cutout.

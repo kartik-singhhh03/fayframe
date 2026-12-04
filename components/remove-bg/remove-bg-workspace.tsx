@@ -1,0 +1,717 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Download,
+  Eraser,
+  ImageIcon,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import BottomSheet from "@/components/ui/bottom-sheet";
+import ToolSwitcher from "@/components/site/tool-switcher";
+import MaskEditor from "@/components/studio/mask-editor";
+import {
+  CUTOUT_EXPORT_SIZES,
+  exportCutout,
+  formatBytes,
+  type CutoutExportFormat,
+} from "@/lib/editor/cutout-export";
+import {
+  revokeObjectUrl,
+  segmentSubject,
+  validateImageFile,
+} from "@/lib/editor/segmentation";
+import {
+  REMOVE_BG_SAMPLES,
+  fetchSampleAsFile,
+  type SampleImage,
+} from "@/lib/editor/samples";
+import { cn } from "@/lib/utils";
+
+type PreviewBg = "checker" | "white" | "black" | "custom";
+type MobileTab = "refine" | "background" | "adjust" | "export";
+
+const TABS: { id: MobileTab; label: string; icon: React.ReactNode }[] = [
+  { id: "refine", label: "Refine", icon: <Eraser className="h-5 w-5" /> },
+  {
+    id: "background",
+    label: "Background",
+    icon: <ImageIcon className="h-5 w-5" />,
+  },
+  {
+    id: "adjust",
+    label: "Adjust",
+    icon: <SlidersHorizontal className="h-5 w-5" />,
+  },
+  { id: "export", label: "Export", icon: <Download className="h-5 w-5" /> },
+];
+
+export default function RemoveBgWorkspace({
+  isPro: _isPro = false,
+}: {
+  /** Reserved for future Pro-only remove-bg tools; basic refine is free. */
+  isPro?: boolean;
+}) {
+  void _isPro;
+  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
+  const [cutoutUrl, setCutoutUrl] = useState<string | null>(null);
+  const [refinedUrl, setRefinedUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  const [showBefore, setShowBefore] = useState(false);
+  const [previewBg, setPreviewBg] = useState<PreviewBg>("checker");
+  const [customBg, setCustomBg] = useState("#7d8472");
+  const [zoom, setZoom] = useState(1);
+  const [maskOpen, setMaskOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab | null>(null);
+  const [format, setFormat] = useState<CutoutExportFormat>("image/png");
+  const [sizeId, setSizeId] = useState("original");
+  const [jpegBg, setJpegBg] = useState("#ffffff");
+  const [quality, setQuality] = useState(0.92);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportBytes, setExportBytes] = useState<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeCutout = refinedUrl || cutoutUrl;
+
+  useEffect(() => {
+    return () => {
+      revokeObjectUrl(originalUrl);
+      revokeObjectUrl(cutoutUrl);
+    };
+  }, [originalUrl, cutoutUrl]);
+
+  // Lock page scroll while the studio shell is open so the preview cannot
+  // push marketing chrome off-screen / fill the viewport alone.
+  useEffect(() => {
+    if (!originalUrl) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [originalUrl]);
+
+  const resetAll = () => {
+    abortRef.current?.abort();
+    revokeObjectUrl(originalUrl);
+    revokeObjectUrl(cutoutUrl);
+    setOriginalUrl(null);
+    setCutoutUrl(null);
+    setRefinedUrl(null);
+    setError("");
+    setProgress("");
+    setBusy(false);
+    setMobileTab(null);
+  };
+
+  const runSegment = useCallback(async (sourceUrl: string) => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setBusy(true);
+    setError("");
+    setProgress("Loading segmentation model…");
+    try {
+      const blob = await segmentSubject({
+        source: sourceUrl,
+        signal: ac.signal,
+        onProgress: ({ key, current, total }) => {
+          const pct = total ? Math.round((current / total) * 100) : 0;
+          const label =
+            key === "fetch" || key.includes("model")
+              ? "Loading model"
+              : "Processing photo";
+          setProgress(`${label}: ${pct}%`);
+        },
+      });
+      const url = URL.createObjectURL(blob);
+      setCutoutUrl((prev) => {
+        revokeObjectUrl(prev);
+        return url;
+      });
+      setRefinedUrl(null);
+      setProgress("Done");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") {
+        setProgress("Cancelled");
+      } else {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Segmentation failed. Try a smaller image or another photo."
+        );
+        setProgress("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    const invalid = validateImageFile(file);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    resetAll();
+    const url = URL.createObjectURL(file);
+    setOriginalUrl(url);
+    await runSegment(url);
+  };
+
+  const onSample = async (sample: SampleImage) => {
+    try {
+      // Prefer bundled demo cutout when present (no model download); still local-only.
+      if (sample.cutoutSrc) {
+        resetAll();
+        const [srcFile, cutRes] = await Promise.all([
+          fetchSampleAsFile(sample),
+          fetch(sample.cutoutSrc),
+        ]);
+        if (!cutRes.ok) throw new Error("Sample cutout failed to load");
+        const cutBlob = await cutRes.blob();
+        const url = URL.createObjectURL(srcFile);
+        const cutUrl = URL.createObjectURL(cutBlob);
+        setOriginalUrl(url);
+        setCutoutUrl(cutUrl);
+        setProgress("Done");
+        return;
+      }
+      const file = await fetchSampleAsFile(sample);
+      await onFile(file);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sample failed to load");
+    }
+  };
+
+  const download = async () => {
+    if (!activeCutout) return;
+    setExportProgress("Preparing…");
+    setExportBytes(null);
+    try {
+      const size =
+        CUTOUT_EXPORT_SIZES.find((s) => s.id === sizeId) ||
+        CUTOUT_EXPORT_SIZES[0];
+      const result = await exportCutout({
+        cutoutSrc: activeCutout,
+        format,
+        size,
+        quality,
+        jpegBackground: jpegBg,
+        onProgress: setExportProgress,
+      });
+      setExportBytes(result.bytes);
+      const a = document.createElement("a");
+      a.href = result.dataUrl;
+      a.download = result.filename;
+      a.click();
+      setExportProgress("Downloaded");
+    } catch (e) {
+      setExportProgress(e instanceof Error ? e.message : "Export failed");
+    }
+  };
+
+  const previewStyle: React.CSSProperties =
+    previewBg === "checker"
+      ? {
+          backgroundImage:
+            "linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%)",
+          backgroundSize: "16px 16px",
+          backgroundPosition: "0 0,0 8px,8px -8px,-8px 0",
+          backgroundColor: "#fff",
+        }
+      : {
+          background:
+            previewBg === "custom"
+              ? customBg
+              : previewBg === "white"
+                ? "#fff"
+                : "#000",
+        };
+
+  const openRefine = () => {
+    // Basic erase/restore + edge tools are free for Remove Background.
+    setMaskOpen(true);
+  };
+
+  const exportPanel = (
+    <div className="space-y-3">
+      <label className="grid gap-1.5 text-sm">
+        <span className="text-muted-foreground">Format</span>
+        <select
+          className="min-h-11 rounded-md border border-border bg-background px-3"
+          value={format}
+          onChange={(e) => setFormat(e.target.value as CutoutExportFormat)}
+        >
+          <option value="image/png">PNG (keeps transparency)</option>
+          <option value="image/webp">WebP (keeps transparency)</option>
+          <option value="image/jpeg">JPEG (solid background)</option>
+        </select>
+      </label>
+      {(format === "image/png" || format === "image/webp") && (
+        <p className="text-xs text-muted-foreground">
+          Transparent pixels stay see-through — use PNG or WebP for overlays.
+        </p>
+      )}
+      {format === "image/jpeg" && (
+        <label className="grid gap-1.5 text-sm">
+          <span className="text-muted-foreground">JPEG background</span>
+          <input
+            type="color"
+            className="h-11 w-full cursor-pointer rounded-md border border-border"
+            value={jpegBg}
+            onChange={(e) => setJpegBg(e.target.value)}
+          />
+        </label>
+      )}
+      <label className="grid gap-1.5 text-sm">
+        <span className="text-muted-foreground">Output size</span>
+        <select
+          className="min-h-11 rounded-md border border-border bg-background px-3"
+          value={sizeId}
+          onChange={(e) => setSizeId(e.target.value)}
+        >
+          {CUTOUT_EXPORT_SIZES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(format === "image/jpeg" || format === "image/webp") && (
+        <label className="grid gap-2 text-sm">
+          <span className="flex justify-between text-muted-foreground">
+            Quality
+            <span className="text-foreground">{Math.round(quality * 100)}%</span>
+          </span>
+          <input
+            type="range"
+            className="ff-touch-range"
+            min={0.6}
+            max={0.98}
+            step={0.01}
+            value={quality}
+            onChange={(e) => setQuality(Number(e.target.value))}
+          />
+        </label>
+      )}
+      {exportProgress && (
+        <p className="text-sm text-muted-foreground">{exportProgress}</p>
+      )}
+      {exportBytes != null && (
+        <p className="text-sm text-muted-foreground">
+          Approx. {formatBytes(exportBytes)}
+        </p>
+      )}
+      <Button className="min-h-12 w-full" onClick={download} disabled={!activeCutout}>
+        Download
+      </Button>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      {!originalUrl && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ToolSwitcher />
+        </div>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          onFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+
+      {!originalUrl && (
+        <div className="space-y-4">
+          <button
+            type="button"
+            className="ff-dropzone w-full"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Sparkles className="h-6 w-6 text-forest" />
+            <p className="ff-display text-2xl">Drop a photo here</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              JPG, PNG, or WEBP up to 25&nbsp;MB. Subject detection runs in your
+              browser — we do not upload your photo for segmentation.
+            </p>
+            <span className="inline-flex min-h-12 items-center rounded-md bg-primary px-6 text-sm font-medium text-primary-foreground">
+              Choose image
+            </span>
+          </button>
+
+          {REMOVE_BG_SAMPLES.length > 0 && (
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Or try a sample
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {REMOVE_BG_SAMPLES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onSample(sample)}
+                    className="overflow-hidden rounded-xl border border-border bg-surface text-left transition hover:border-sage disabled:opacity-60"
+                  >
+                    <div className="relative aspect-[4/5] overflow-hidden bg-surface-warm">
+                      <Image
+                        src={sample.src}
+                        alt={sample.description}
+                        fill
+                        className="object-cover"
+                        sizes="(max-width: 640px) 90vw, 220px"
+                      />
+                    </div>
+                    <div className="p-2.5">
+                      <p className="text-sm font-medium">{sample.label}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {sample.credit}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+
+      {originalUrl && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-background"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Remove background editor"
+        >
+          <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5 sm:gap-3 sm:px-5">
+            <Link href="/" className="ff-brand shrink-0 text-base">
+              <span className="ff-brand-mark" aria-hidden />
+              <span className="hidden sm:inline">Fayframe</span>
+            </Link>
+            <ToolSwitcher size="compact" className="min-w-0 flex-1 justify-center sm:flex-none" />
+            <Button
+              variant="outline"
+              className="min-h-11 shrink-0"
+              onClick={resetAll}
+            >
+              New image
+            </Button>
+          </header>
+
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            {/* Contained canvas — never escapes the shell */}
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-3 md:p-4">
+              <div
+                className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-border"
+                style={previewStyle}
+              >
+                <div className="absolute inset-0 overflow-auto">
+                  <div
+                    className="flex items-center justify-center p-3"
+                    style={{
+                      width: `${zoom * 100}%`,
+                      height: `${zoom * 100}%`,
+                      minWidth: "100%",
+                      minHeight: "100%",
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={
+                        showBefore || !activeCutout ? originalUrl : activeCutout
+                      }
+                      alt={
+                        showBefore
+                          ? "Original upload"
+                          : "Background removed cutout"
+                      }
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                </div>
+                {busy && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+                    <p className="rounded-full bg-surface px-4 py-2 text-sm shadow">
+                      {progress || "Working…"}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Desktop inspector */}
+            <aside className="hidden min-h-0 w-full max-w-[min(100%,420px)] shrink-0 flex-col overflow-y-auto border-t border-border bg-surface md:flex md:border-l md:border-t-0">
+              <div className="space-y-4 p-4">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="min-h-11"
+                    variant={showBefore ? "default" : "outline"}
+                    onClick={() => setShowBefore(!showBefore)}
+                  >
+                    {showBefore ? "Show result" : "Before / after"}
+                  </Button>
+                  <Button
+                    className="min-h-11"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => runSegment(originalUrl)}
+                  >
+                    Reset to auto
+                  </Button>
+                  <Button
+                    className="min-h-11"
+                    variant="outline"
+                    disabled={!cutoutUrl}
+                    onClick={openRefine}
+                  >
+                    Refine edges
+                  </Button>
+                  {busy && (
+                    <Button
+                      className="min-h-11"
+                      variant="ghost"
+                      onClick={() => abortRef.current?.abort()}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+                {(busy || progress) && (
+                  <p className="text-sm text-muted-foreground">{progress}</p>
+                )}
+
+                <label className="grid gap-1.5 text-sm">
+                  <span className="text-muted-foreground">Preview background</span>
+                  <select
+                    className="min-h-11 rounded-md border border-border bg-background px-3"
+                    value={previewBg}
+                    onChange={(e) => setPreviewBg(e.target.value as PreviewBg)}
+                  >
+                    <option value="checker">Checkerboard</option>
+                    <option value="white">White</option>
+                    <option value="black">Black</option>
+                    <option value="custom">Custom colour</option>
+                  </select>
+                </label>
+                {previewBg === "custom" && (
+                  <input
+                    type="color"
+                    className="h-11 w-full rounded-md border border-border"
+                    value={customBg}
+                    onChange={(e) => setCustomBg(e.target.value)}
+                  />
+                )}
+
+                <label className="grid gap-2 text-sm">
+                  <span className="flex justify-between text-muted-foreground">
+                    Zoom
+                    <span>{zoom.toFixed(2)}</span>
+                  </span>
+                  <input
+                    type="range"
+                    className="ff-touch-range"
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    value={zoom}
+                    onChange={(e) => setZoom(Number(e.target.value))}
+                  />
+                </label>
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full"
+                  onClick={() => setZoom(1)}
+                >
+                  Reset view
+                </Button>
+
+                <div className="border-t border-border pt-4">
+                  <h3 className="mb-3 text-sm font-semibold text-forest">Export</h3>
+                  {exportPanel}
+                </div>
+              </div>
+            </aside>
+
+            {/* Mobile bottom tabs */}
+            <nav
+              className="shrink-0 border-t border-border bg-surface md:hidden"
+              aria-label="Remove background tools"
+            >
+              <div className="flex items-stretch justify-around px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
+                {TABS.map((tab) => {
+                  const active = mobileTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={cn(
+                        "flex min-h-14 min-w-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium",
+                        active
+                          ? "bg-surface-sage text-forest"
+                          : "text-sage-dark"
+                      )}
+                      onClick={() =>
+                        setMobileTab((cur) => (cur === tab.id ? null : tab.id))
+                      }
+                    >
+                      {tab.icon}
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+
+          <BottomSheet
+            open={mobileTab !== null}
+            onClose={() => setMobileTab(null)}
+            title={TABS.find((t) => t.id === mobileTab)?.label || "Tools"}
+            tall={mobileTab === "export"}
+            footer={
+              <Button
+                className="min-h-12 w-full"
+                onClick={() => setMobileTab(null)}
+              >
+                Done
+              </Button>
+            }
+          >
+            {mobileTab === "refine" && (
+              <div className="space-y-3">
+                <Button
+                  className="min-h-12 w-full"
+                  variant="outline"
+                  disabled={!cutoutUrl}
+                  onClick={() => {
+                    setMobileTab(null);
+                    openRefine();
+                  }}
+                >
+                  Open brush refine
+                </Button>
+                <Button
+                  className="min-h-12 w-full"
+                  variant="secondary"
+                  disabled={busy || !originalUrl}
+                  onClick={() => runSegment(originalUrl)}
+                >
+                  Reset to automatic selection
+                </Button>
+                <Button
+                  className="min-h-12 w-full"
+                  variant={showBefore ? "default" : "outline"}
+                  onClick={() => setShowBefore(!showBefore)}
+                >
+                  {showBefore ? "Show result" : "Before / after"}
+                </Button>
+                {(busy || progress) && (
+                  <p className="text-sm text-muted-foreground">{progress}</p>
+                )}
+                <p className="text-sm text-muted-foreground">
+                  Erase and restore brushes, size, and softness open in the full
+                  mask editor.
+                </p>
+              </div>
+            )}
+            {mobileTab === "background" && (
+              <div className="space-y-3">
+                {(
+                  [
+                    ["checker", "Transparent checkerboard"],
+                    ["white", "White"],
+                    ["black", "Black"],
+                    ["custom", "Custom colour"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={cn(
+                      "flex min-h-12 w-full items-center rounded-xl border px-4 text-left text-sm font-medium",
+                      previewBg === id
+                        ? "border-forest bg-surface-sage text-forest"
+                        : "border-border"
+                    )}
+                    onClick={() => setPreviewBg(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {previewBg === "custom" && (
+                  <input
+                    type="color"
+                    className="h-12 w-full rounded-md border border-border"
+                    value={customBg}
+                    onChange={(e) => setCustomBg(e.target.value)}
+                  />
+                )}
+              </div>
+            )}
+            {mobileTab === "adjust" && (
+              <div className="space-y-4">
+                <label className="grid gap-2 text-sm">
+                  <span className="flex justify-between text-muted-foreground">
+                    Zoom
+                    <span>{zoom.toFixed(2)}</span>
+                  </span>
+                  <input
+                    type="range"
+                    className="ff-touch-range"
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    value={zoom}
+                    onChange={(e) => setZoom(Number(e.target.value))}
+                  />
+                </label>
+                <Button
+                  className="min-h-12 w-full"
+                  variant="outline"
+                  onClick={() => setZoom(1)}
+                >
+                  Reset view
+                </Button>
+              </div>
+            )}
+            {mobileTab === "export" && exportPanel}
+          </BottomSheet>
+        </div>
+      )}
+
+      {maskOpen && cutoutUrl && (
+        <MaskEditor
+          originalCutoutUrl={cutoutUrl}
+          workingCutoutUrl={refinedUrl}
+          onClose={() => setMaskOpen(false)}
+          onApply={(dataUrl) => {
+            setRefinedUrl(dataUrl);
+            setMaskOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

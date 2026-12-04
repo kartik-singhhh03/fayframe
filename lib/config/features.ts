@@ -1,13 +1,13 @@
 /**
- * Fayframe MVP feature flags.
+ * Fayframe customer-facing product flags.
  *
- * Customer-facing product for first launch: Text Behind Image only.
- * Secondary tools remain in the codebase for a later release but must not
- * appear in navigation, homepage, studio chrome, or pricing claims.
+ * Public tools: Text Behind Image + Remove Background.
+ * Secondary studios remain in source but must stay hidden from nav/SEO/pricing.
  */
 
 export const FEATURES = {
   textBehind: true,
+  removeBackground: true,
   popOut: false,
   posterStudio: false,
   aiPoster: false,
@@ -20,13 +20,6 @@ export function isFeatureEnabled(key: FeatureKey): boolean {
   return FEATURES[key] === true;
 }
 
-/** Studio modes exposed to customers when flags allow. */
-export function getEnabledStudioModes(): Array<
-  "text-behind" | "pop-out" | "poster"
-> {
-  const modes: Array<"text-behind" | "pop-out" | "poster"> = [];
-  if (FEATURES.textBehind) modes.push("text-behind");
-  if (FEATURES.popOut) modes.push("pop-out");
-  if (FEATURES.posterStudio) modes.push("poster");
-  return modes.length ? modes : ["text-behind"];
+export function getEnabledStudioModes(): Array<"text-behind"> {
+  return FEATURES.textBehind ? ["text-behind"] : ["text-behind"];
 }

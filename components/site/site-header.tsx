@@ -1,37 +1,120 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Menu, X } from "lucide-react";
 import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
-import { ModeToggle } from "@/components/mode-toggle";
+import ToolSwitcher from "@/components/site/tool-switcher";
+
+const LINKS = [
+  { href: "/studio", label: "Text Behind Image" },
+  { href: "/remove-background", label: "Remove Background" },
+  { href: "/advertise", label: "Advertise" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/how-to-use-text-behind-image", label: "How to use" },
+] as const;
+
+const SCROLL_THRESHOLD = 24;
 
 export default function SiteHeader() {
   const { user } = useUser();
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > SCROLL_THRESHOLD);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   return (
-    <header className="ff-header">
-      <Link href="/" className="ff-brand">
-        <span className="ff-brand-mark" aria-hidden />
-        Fayframe
-      </Link>
-      <nav className="ff-nav">
-        <Link href="/#how">How it works</Link>
-        <Link href="/#styles">Styles</Link>
-        <Link href="/pricing">Pricing</Link>
-        <Link href="/studio">Editor</Link>
-      </nav>
-      <div className="ff-header-actions">
-        <ModeToggle />
-        {user ? (
-          <Button asChild size="sm">
-            <Link href="/account">Account</Link>
-          </Button>
-        ) : (
-          <Button asChild size="sm" variant="secondary">
-            <Link href="/studio">Open editor</Link>
-          </Button>
-        )}
-      </div>
-    </header>
+    <>
+      <header
+        className={`ff-header-shell${scrolled || open ? " is-scrolled" : ""}`}
+      >
+        <div className="ff-header">
+          <Link href="/" className="ff-brand" onClick={() => setOpen(false)}>
+            <span className="ff-brand-mark" aria-hidden />
+            Fayframe
+          </Link>
+          <nav className="ff-nav" aria-label="Primary">
+            <Link href="/studio">Text Behind</Link>
+            <Link href="/remove-background">Remove BG</Link>
+            <Link href="/pricing">Pricing</Link>
+          </nav>
+          <div className="ff-header-actions">
+            {user ? (
+              <Button asChild size="sm" className="ff-header-cta min-h-11">
+                <Link href="/account">Account</Link>
+              </Button>
+            ) : (
+              <Button
+                asChild
+                size="sm"
+                variant="secondary"
+                className="ff-header-cta hidden min-h-11 sm:inline-flex"
+              >
+                <Link href="/studio">Open editor</Link>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="ff-header-menu h-11 w-11 md:hidden"
+              aria-expanded={open}
+              aria-controls="mobile-site-nav"
+              aria-label={open ? "Close menu" : "Open menu"}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </Button>
+          </div>
+
+          {open && (
+            <div id="mobile-site-nav" className="ff-header-mobile md:hidden">
+              <ToolSwitcher className="mb-4 w-full justify-stretch [&>a]:flex-1" />
+              <ul className="flex flex-col gap-1">
+                {LINKS.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="flex min-h-12 items-center rounded-xl px-3 text-base font-medium"
+                      onClick={() => setOpen(false)}
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+                <li>
+                  <Link
+                    href={user ? "/account" : "/studio"}
+                    className="flex min-h-12 items-center rounded-xl px-3 text-base font-medium opacity-80"
+                    onClick={() => setOpen(false)}
+                  >
+                    {user ? "Account" : "Open editor"}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          )}
+        </div>
+      </header>
+      {/* Reserves space under the fixed header so page content isn't covered */}
+      <div className="ff-header-offset" aria-hidden />
+    </>
   );
 }

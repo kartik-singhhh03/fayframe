@@ -1,45 +1,28 @@
-# Text Behind Image — MVP Scope Lock
+# Fayframe MVP Scope
 
-**Branch:** `fayframe/text-behind-mvp`  
-**Checkpoint before lock:** `8bf3efb` (on `fayframe/transform`)  
-**Date:** 2026-12-04
+## Customer-facing products
 
-## Product
+1. **Text Behind Image** (primary) — free core editor at `/studio`
+2. **Remove Background** — standalone tool at `/remove-background`
 
-Fayframe launches as a **Text Behind Image** editor only.
+## Disabled (source may remain)
 
-> Make your photos stand out. Literally.
-
-## Enabled / disabled
-
-Controlled by `lib/config/features.ts`:
-
-| Flag | MVP |
-|------|-----|
-| `textBehind` | **true** |
+| Flag | Value |
+|------|-------|
 | `popOut` | false |
 | `posterStudio` | false |
 | `aiPoster` | false |
 | `experimentalFrames` | false |
 
-## Customer-facing surface
+See `lib/config/features.ts`.
 
-- Homepage → Text Behind messaging only  
-- `/studio` → Text Behind editor only  
-- Mode tabs for Pop-Out / Poster removed  
-- `?mode=pop-out` / `?mode=poster` → clean disabled notice + CTA back to Text Behind  
-- Pricing copy → Text Behind Free / Pro only  
+## Preserved
 
-## Preserved (hidden, not deleted)
+- IMG.LY on-device segmentation (shared `lib/editor/segmentation.ts`)
+- Supabase Auth, Google OAuth, profiles
+- Dodo Payments only
+- AdSense on marketing pages (not canvas/checkout)
 
-- `lib/editor/popout-*`, `lib/editor/scenes/*`, `lib/editor/scene-graph/*`  
-- `lib/editor/poster-compose.ts`, poster templates  
-- Components under `components/studio/mode-panels.tsx` (PopOutPanel / PosterPanel remain in module)  
+## Licensing
 
-## Infrastructure untouched
-
-Supabase Auth, Google OAuth, profiles/`paid`, Dodo checkout/webhooks, AdSense, Stripe legacy routes.
-
-## Licensing blocker
-
-AGPL-3.0 (app) + IMG.LY `@imgly/background-removal` AGPL obligations remain unresolved for proprietary commercial distribution. See launch checklist.
+AGPL-3.0 (app) + IMG.LY `@imgly/background-removal` AGPL obligations remain. See `LICENSING_STATUS.md`.

@@ -8,7 +8,6 @@ import React, {
   useReducer,
   useRef,
 } from "react";
-import { removeBackground } from "@imgly/background-removal";
 import {
   createDefaultTextSet,
   DEFAULT_IMAGE_VIEWPORT,
@@ -24,6 +23,7 @@ import {
   mergePolaroidControls,
   type PolaroidVariant,
 } from "./scenes/polaroid";
+import { segmentSubject, validateImageFile } from "./segmentation";
 
 type SceneAction =
   | { type: "SET_MODE"; mode: StudioMode }
@@ -33,18 +33,21 @@ type SceneAction =
   | { type: "SET_POSTER"; templateId: string | null }
   | { type: "SET_ORIGINAL"; url: string }
   | { type: "SET_CUTOUT"; url: string }
+  | { type: "SET_REFINED_CUTOUT"; url: string | null }
   | { type: "SET_SETUP_DONE"; done: boolean }
   | { type: "SET_TEXT_SETS"; textSets: TextSet[] }
   | { type: "SET_PRESET"; presetId: string | null }
   | { type: "SET_VIEWPORT"; viewport: Partial<ImageViewport> }
   | { type: "RESET_VIEWPORT" }
   | { type: "SET_SHOW_BEFORE"; show: boolean }
+  | { type: "SET_EXPORT_PREFS"; sizeId?: string; format?: string }
   | { type: "RESET_IMAGE" }
   | { type: "HYDRATE"; state: SceneState };
 
 const initialState: SceneState = {
   selectedImage: null,
   removedBgImageUrl: null,
+  refinedCutoutUrl: null,
   isImageSetupDone: false,
   textSets: [],
   mode: "text-behind",
@@ -55,7 +58,13 @@ const initialState: SceneState = {
   activePresetId: null,
   imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
   showBefore: false,
+  exportSizeId: "original",
+  exportFormat: "image/png",
 };
+
+function normalizeTextSet(t: Partial<TextSet> & { id: number }): TextSet {
+  return { ...createDefaultTextSet(t.id), ...t };
+}
 
 function reducer(state: SceneState, action: SceneAction): SceneState {
   switch (action.type) {
@@ -97,11 +106,18 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
         selectedImage: action.url,
         isImageSetupDone: false,
         removedBgImageUrl: null,
+        refinedCutoutUrl: null,
         imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
         showBefore: false,
       };
     case "SET_CUTOUT":
-      return { ...state, removedBgImageUrl: action.url };
+      return {
+        ...state,
+        removedBgImageUrl: action.url,
+        refinedCutoutUrl: null,
+      };
+    case "SET_REFINED_CUTOUT":
+      return { ...state, refinedCutoutUrl: action.url };
     case "SET_SETUP_DONE":
       return { ...state, isImageSetupDone: action.done };
     case "SET_TEXT_SETS":
@@ -120,24 +136,15 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
           ),
           offsetX: Math.max(
             -50,
-            Math.min(
-              50,
-              action.viewport.offsetX ?? state.imageViewport.offsetX
-            )
+            Math.min(50, action.viewport.offsetX ?? state.imageViewport.offsetX)
           ),
           offsetY: Math.max(
             -50,
-            Math.min(
-              50,
-              action.viewport.offsetY ?? state.imageViewport.offsetY
-            )
+            Math.min(50, action.viewport.offsetY ?? state.imageViewport.offsetY)
           ),
           cropTop: Math.max(
             0,
-            Math.min(
-              0.35,
-              action.viewport.cropTop ?? state.imageViewport.cropTop
-            )
+            Math.min(0.35, action.viewport.cropTop ?? state.imageViewport.cropTop)
           ),
           cropRight: Math.max(
             0,
@@ -160,17 +167,45 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
               action.viewport.cropLeft ?? state.imageViewport.cropLeft
             )
           ),
+          brightness: Math.max(
+            40,
+            Math.min(
+              160,
+              action.viewport.brightness ?? state.imageViewport.brightness
+            )
+          ),
+          contrast: Math.max(
+            40,
+            Math.min(
+              160,
+              action.viewport.contrast ?? state.imageViewport.contrast
+            )
+          ),
+          saturation: Math.max(
+            0,
+            Math.min(
+              200,
+              action.viewport.saturation ?? state.imageViewport.saturation
+            )
+          ),
         },
       };
     case "RESET_VIEWPORT":
       return { ...state, imageViewport: { ...DEFAULT_IMAGE_VIEWPORT } };
     case "SET_SHOW_BEFORE":
       return { ...state, showBefore: action.show };
+    case "SET_EXPORT_PREFS":
+      return {
+        ...state,
+        exportSizeId: action.sizeId ?? state.exportSizeId,
+        exportFormat: action.format ?? state.exportFormat,
+      };
     case "RESET_IMAGE":
       return {
         ...state,
         selectedImage: null,
         removedBgImageUrl: null,
+        refinedCutoutUrl: null,
         isImageSetupDone: false,
         imageViewport: { ...DEFAULT_IMAGE_VIEWPORT },
         showBefore: false,
@@ -182,14 +217,15 @@ function reducer(state: SceneState, action: SceneAction): SceneState {
         popOutControls:
           action.state.popOutControls || { ...DEFAULT_POP_OUT_CONTROLS },
         activePresetId: action.state.activePresetId ?? null,
-        imageViewport: action.state.imageViewport
-          ? { ...DEFAULT_IMAGE_VIEWPORT, ...action.state.imageViewport }
-          : { ...DEFAULT_IMAGE_VIEWPORT },
+        refinedCutoutUrl: action.state.refinedCutoutUrl ?? null,
+        imageViewport: {
+          ...DEFAULT_IMAGE_VIEWPORT,
+          ...(action.state.imageViewport || {}),
+        },
         showBefore: action.state.showBefore ?? false,
-        textSets: (action.state.textSets || []).map((t) => ({
-          ...createDefaultTextSet(t.id),
-          ...t,
-        })),
+        exportSizeId: action.state.exportSizeId || "original",
+        exportFormat: action.state.exportFormat || "image/png",
+        textSets: (action.state.textSets || []).map((t) => normalizeTextSet(t)),
       };
     default:
       return state;
@@ -201,6 +237,7 @@ interface SceneContextValue {
   isProcessing: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  activeForegroundUrl: string | null;
   setMode: (mode: StudioMode) => void;
   setPopOutPreset: (preset: PopOutPreset) => void;
   setPolaroidVariant: (variant: PolaroidVariant) => void;
@@ -212,9 +249,13 @@ interface SceneContextValue {
   updateTextSet: (id: number, attribute: string, value: unknown) => void;
   duplicateTextSet: (textSet: TextSet) => void;
   removeTextSet: (id: number) => void;
+  reorderTextSet: (id: number, direction: "up" | "down") => void;
   updateViewport: (viewport: Partial<ImageViewport>) => void;
   resetViewport: () => void;
   setShowBefore: (show: boolean) => void;
+  setRefinedCutout: (url: string | null) => void;
+  setExportPrefs: (prefs: { sizeId?: string; format?: string }) => void;
+  hydrateScene: (scene: SceneState) => void;
   undo: () => void;
   redo: () => void;
   resetImage: () => void;
@@ -232,6 +273,9 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     pastRef.current = [...pastRef.current.slice(-39), snapshot];
     futureRef.current = [];
   }, []);
+
+  const activeForegroundUrl =
+    state.refinedCutoutUrl || state.removedBgImageUrl;
 
   const setMode = useCallback((mode: StudioMode) => {
     dispatch({ type: "SET_MODE", mode });
@@ -260,7 +304,13 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     (presetId: string, textSets: TextSet[]) => {
       pushHistory(state);
       dispatch({ type: "SET_MODE", mode: "text-behind" });
-      dispatch({ type: "SET_TEXT_SETS", textSets });
+      dispatch({
+        type: "SET_TEXT_SETS",
+        textSets: textSets.map((t, i) => ({
+          ...normalizeTextSet(t),
+          zIndex: i + 1,
+        })),
+      });
       dispatch({ type: "SET_PRESET", presetId });
     },
     [pushHistory, state]
@@ -268,13 +318,15 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
 
   const processFile = useCallback(
     async (file: File) => {
+      const invalid = validateImageFile(file);
+      if (invalid) throw new Error(invalid);
       setIsProcessing(true);
       try {
         pushHistory(state);
         const imageUrl = URL.createObjectURL(file);
         dispatch({ type: "SET_ORIGINAL", url: imageUrl });
-        // Preserve existing IMG.LY segmentation path (no model config changes).
-        const imageBlob = await removeBackground(imageUrl);
+        // Shared IMG.LY path — same engine as /remove-background.
+        const imageBlob = await segmentSubject({ source: imageUrl });
         const cutoutUrl = URL.createObjectURL(imageBlob);
         dispatch({ type: "SET_CUTOUT", url: cutoutUrl });
         dispatch({ type: "SET_SETUP_DONE", done: true });
@@ -321,7 +373,10 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       const newId = Math.max(...state.textSets.map((s) => s.id), 0) + 1;
       dispatch({
         type: "SET_TEXT_SETS",
-        textSets: [...state.textSets, { ...textSet, id: newId }],
+        textSets: [
+          ...state.textSets,
+          { ...textSet, id: newId, zIndex: (textSet.zIndex || 0) + 1 },
+        ],
       });
     },
     [pushHistory, state]
@@ -338,8 +393,29 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     [pushHistory, state]
   );
 
+  const reorderTextSet = useCallback(
+    (id: number, direction: "up" | "down") => {
+      pushHistory(state);
+      const sorted = [...state.textSets].sort(
+        (a, b) => (a.zIndex || a.id) - (b.zIndex || b.id)
+      );
+      const index = sorted.findIndex((t) => t.id === id);
+      if (index < 0) return;
+      const swapWith = direction === "up" ? index + 1 : index - 1;
+      if (swapWith < 0 || swapWith >= sorted.length) return;
+      const a = sorted[index];
+      const b = sorted[swapWith];
+      const next = state.textSets.map((t) => {
+        if (t.id === a.id) return { ...t, zIndex: b.zIndex || b.id };
+        if (t.id === b.id) return { ...t, zIndex: a.zIndex || a.id };
+        return t;
+      });
+      dispatch({ type: "SET_TEXT_SETS", textSets: next });
+    },
+    [pushHistory, state]
+  );
+
   const updateViewport = useCallback((viewport: Partial<ImageViewport>) => {
-    // Continuous sliders — skip history spam; Reset position is the undo path.
     dispatch({ type: "SET_VIEWPORT", viewport });
   }, []);
 
@@ -350,6 +426,29 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
 
   const setShowBefore = useCallback((show: boolean) => {
     dispatch({ type: "SET_SHOW_BEFORE", show });
+  }, []);
+
+  const setRefinedCutout = useCallback(
+    (url: string | null) => {
+      pushHistory(state);
+      dispatch({ type: "SET_REFINED_CUTOUT", url });
+    },
+    [pushHistory, state]
+  );
+
+  const setExportPrefs = useCallback(
+    (prefs: { sizeId?: string; format?: string }) => {
+      dispatch({
+        type: "SET_EXPORT_PREFS",
+        sizeId: prefs.sizeId,
+        format: prefs.format,
+      });
+    },
+    []
+  );
+
+  const hydrateScene = useCallback((scene: SceneState) => {
+    dispatch({ type: "HYDRATE", state: scene });
   }, []);
 
   const undo = useCallback(() => {
@@ -377,6 +476,7 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       isProcessing,
       canUndo: pastRef.current.length > 0,
       canRedo: futureRef.current.length > 0,
+      activeForegroundUrl,
       setMode,
       setPopOutPreset,
       setPolaroidVariant,
@@ -388,9 +488,13 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       updateTextSet,
       duplicateTextSet,
       removeTextSet,
+      reorderTextSet,
       updateViewport,
       resetViewport,
       setShowBefore,
+      setRefinedCutout,
+      setExportPrefs,
+      hydrateScene,
       undo,
       redo,
       resetImage,
@@ -398,6 +502,7 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       isProcessing,
+      activeForegroundUrl,
       setMode,
       setPopOutPreset,
       setPolaroidVariant,
@@ -409,9 +514,13 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
       updateTextSet,
       duplicateTextSet,
       removeTextSet,
+      reorderTextSet,
       updateViewport,
       resetViewport,
       setShowBefore,
+      setRefinedCutout,
+      setExportPrefs,
+      hydrateScene,
       undo,
       redo,
       resetImage,

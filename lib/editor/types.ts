@@ -17,6 +17,7 @@ export type PosterCategory =
 
 export type TextDepth = "behind" | "front";
 export type TextAlign = "left" | "center" | "right";
+export type ImageFilterId = "none" | "grayscale" | "sepia" | "warm" | "cool";
 
 export interface TextSet {
   id: number;
@@ -43,6 +44,19 @@ export interface TextSet {
   depth: TextDepth;
   visible: boolean;
   locked: boolean;
+  /** Stack order within the same depth (higher draws later). */
+  zIndex: number;
+  /** Optional two-stop vertical gradient fill. */
+  gradientEnabled: boolean;
+  gradientColor2: string;
+  glowSize: number;
+  glowColor: string;
+  /** Fake 3D extrusion depth in px (drawn behind fill). */
+  extrusionDepth: number;
+  extrusionColor: string;
+  /** Solid plate behind glyphs. */
+  backgroundColor: string;
+  backgroundPadding: number;
 }
 
 export interface PopOutControls {
@@ -72,6 +86,15 @@ export interface ImageViewport {
   cropRight: number;
   cropBottom: number;
   cropLeft: number;
+  /** Degrees */
+  rotation: number;
+  flipH: boolean;
+  flipV: boolean;
+  /** 100 = neutral */
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  filter: ImageFilterId;
 }
 
 export const DEFAULT_IMAGE_VIEWPORT: ImageViewport = {
@@ -82,11 +105,20 @@ export const DEFAULT_IMAGE_VIEWPORT: ImageViewport = {
   cropRight: 0,
   cropBottom: 0,
   cropLeft: 0,
+  rotation: 0,
+  flipH: false,
+  flipV: false,
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+  filter: "none",
 };
 
 export interface SceneState {
   selectedImage: string | null;
   removedBgImageUrl: string | null;
+  /** Working cutout after optional manual mask refine (falls back to removedBg). */
+  refinedCutoutUrl: string | null;
   isImageSetupDone: boolean;
   textSets: TextSet[];
   mode: StudioMode;
@@ -99,6 +131,8 @@ export interface SceneState {
   imageViewport: ImageViewport;
   /** Hide typography + cutout to show original photo only. */
   showBefore: boolean;
+  exportSizeId: string;
+  exportFormat: string;
 }
 
 export function createDefaultTextSet(id = 1): TextSet {
@@ -125,6 +159,15 @@ export function createDefaultTextSet(id = 1): TextSet {
     depth: "behind",
     visible: true,
     locked: false,
+    zIndex: id,
+    gradientEnabled: false,
+    gradientColor2: "#ff4d2e",
+    glowSize: 0,
+    glowColor: "rgba(255,255,255,0.8)",
+    extrusionDepth: 0,
+    extrusionColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "transparent",
+    backgroundPadding: 8,
   };
 }
 

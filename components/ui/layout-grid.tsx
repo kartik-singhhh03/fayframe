@@ -65,7 +65,7 @@ const ImageComponent = ({ card }: { card: Card }) => {
       props,
       ref
     ) {
-      return <Image alt="" {...props} ref={ref} />;
+      return <Image {...props} alt={props.alt ?? ""} ref={ref} />;
     })
   );
 

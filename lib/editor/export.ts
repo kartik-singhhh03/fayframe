@@ -1,30 +1,125 @@
+import { jsPDF } from "jspdf";
 import { composeScene, triggerDownload } from "./compose";
 import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 
-export type ExportFormat = "image/png" | "image/jpeg" | "image/webp";
+export type ExportFormat =
+  | "image/png"
+  | "image/jpeg"
+  | "image/webp"
+  | "application/pdf";
 
 export interface ExportSize {
   id: string;
   label: string;
   width: number;
   height: number;
+  /** PDF page size in mm when format is PDF */
+  pdfMm?: { w: number; h: number };
+  category: "social" | "print" | "custom" | "original";
 }
 
 export const EXPORT_SIZES: ExportSize[] = [
-  { id: "square", label: "1080 × 1080", width: 1080, height: 1080 },
-  { id: "portrait", label: "1080 × 1350", width: 1080, height: 1350 },
-  { id: "story", label: "1080 × 1920", width: 1080, height: 1920 },
-  { id: "landscape", label: "1920 × 1080", width: 1920, height: 1080 },
-  { id: "original", label: "Original photo size", width: 0, height: 0 },
+  {
+    id: "square",
+    label: "Instagram square 1080 × 1080",
+    width: 1080,
+    height: 1080,
+    category: "social",
+  },
+  {
+    id: "portrait",
+    label: "Instagram portrait 1080 × 1350",
+    width: 1080,
+    height: 1350,
+    category: "social",
+  },
+  {
+    id: "story",
+    label: "Instagram story 1080 × 1920",
+    width: 1080,
+    height: 1920,
+    category: "social",
+  },
+  {
+    id: "landscape",
+    label: "YouTube thumbnail 1920 × 1080",
+    width: 1920,
+    height: 1080,
+    category: "social",
+  },
+  {
+    id: "original",
+    label: "Original photo size",
+    width: 0,
+    height: 0,
+    category: "original",
+  },
+  {
+    id: "custom",
+    label: "Custom dimensions",
+    width: 1080,
+    height: 1080,
+    category: "custom",
+  },
+  {
+    id: "a4-portrait",
+    label: "A4 portrait PDF",
+    width: 2480,
+    height: 3508,
+    pdfMm: { w: 210, h: 297 },
+    category: "print",
+  },
+  {
+    id: "a4-landscape",
+    label: "A4 landscape PDF",
+    width: 3508,
+    height: 2480,
+    pdfMm: { w: 297, h: 210 },
+    category: "print",
+  },
+  {
+    id: "a5",
+    label: "A5 PDF",
+    width: 1748,
+    height: 2480,
+    pdfMm: { w: 148, h: 210 },
+    category: "print",
+  },
 ];
 
-export const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: string }[] =
-  [
-    { id: "image/png", label: "PNG", ext: "png" },
-    { id: "image/jpeg", label: "JPEG", ext: "jpg" },
-    { id: "image/webp", label: "WebP", ext: "webp" },
-  ];
+export const EXPORT_FORMATS: {
+  id: ExportFormat;
+  label: string;
+  ext: string;
+  pro?: boolean;
+}[] = [
+  { id: "image/png", label: "PNG", ext: "png" },
+  { id: "image/jpeg", label: "JPEG", ext: "jpg" },
+  { id: "image/webp", label: "WebP", ext: "webp" },
+  { id: "application/pdf", label: "PDF", ext: "pdf", pro: true },
+];
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function approxBytesFromDataUrl(dataUrl: string) {
+  const base64 = dataUrl.split(",")[1] || "";
+  return Math.round((base64.length * 3) / 4);
+}
+
+export function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 /**
  * Compose Text Behind at full photo resolution, then letterbox/cover into
@@ -39,8 +134,11 @@ export async function exportTextBehind(options: {
   format: ExportFormat;
   quality?: number;
   viewport?: ImageViewport;
-}): Promise<{ dataUrl: string; filename: string }> {
-  // Wait for fonts used in text layers.
+  customWidth?: number;
+  customHeight?: number;
+  onProgress?: (phase: string) => void;
+}): Promise<{ dataUrl: string; filename: string; bytes: number }> {
+  options.onProgress?.("Waiting for fonts…");
   if (typeof document !== "undefined" && "fonts" in document) {
     try {
       await document.fonts.ready;
@@ -49,6 +147,7 @@ export async function exportTextBehind(options: {
     }
   }
 
+  options.onProgress?.("Composing at full resolution…");
   const fullResUrl = await composeScene({
     canvas: options.canvas,
     backgroundSrc: options.backgroundSrc,
@@ -58,13 +157,23 @@ export async function exportTextBehind(options: {
   });
 
   const img = await loadImage(fullResUrl);
-  const targetW =
-    options.size.width > 0 ? options.size.width : img.naturalWidth || img.width;
-  const targetH =
-    options.size.height > 0
-      ? options.size.height
-      : img.naturalHeight || img.height;
+  let targetW =
+    options.size.id === "custom" && options.customWidth
+      ? options.customWidth
+      : options.size.width > 0
+        ? options.size.width
+        : img.naturalWidth || img.width;
+  let targetH =
+    options.size.id === "custom" && options.customHeight
+      ? options.customHeight
+      : options.size.height > 0
+        ? options.size.height
+        : img.naturalHeight || img.height;
 
+  targetW = Math.max(64, Math.min(8192, Math.round(targetW)));
+  targetH = Math.max(64, Math.min(8192, Math.round(targetH)));
+
+  options.onProgress?.("Scaling export…");
   options.canvas.width = targetW;
   options.canvas.height = targetH;
   const ctx = options.canvas.getContext("2d");
@@ -73,14 +182,16 @@ export async function exportTextBehind(options: {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  // Cover-fit into export frame (centre crop) so social sizes stay full-bleed.
   const scale = Math.max(targetW / img.width, targetH / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
   const dx = (targetW - dw) / 2;
   const dy = (targetH - dh) / 2;
 
-  if (options.format === "image/jpeg") {
+  if (
+    options.format === "image/jpeg" ||
+    options.format === "application/pdf"
+  ) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, targetW, targetH);
   } else {
@@ -89,28 +200,62 @@ export async function exportTextBehind(options: {
 
   ctx.drawImage(img, dx, dy, dw, dh);
 
+  if (options.format === "application/pdf") {
+    options.onProgress?.("Building PDF…");
+    const jpeg = options.canvas.toDataURL("image/jpeg", options.quality ?? 0.92);
+    const mm = options.size.pdfMm || {
+      w: (targetW / 300) * 25.4,
+      h: (targetH / 300) * 25.4,
+    };
+    const orientation = mm.w >= mm.h ? "landscape" : "portrait";
+    const pdf = new jsPDF({
+      orientation,
+      unit: "mm",
+      format: [mm.w, mm.h],
+      compress: true,
+    });
+    const margin = 8;
+    const maxW = mm.w - margin * 2;
+    const maxH = mm.h - margin * 2;
+    const fit = Math.min(maxW / mm.w, maxH / mm.h);
+    // Place image cover-fit within margins using page aspect.
+    const pageAspect = mm.w / mm.h;
+    const imgAspect = targetW / targetH;
+    let drawW = maxW;
+    let drawH = maxH;
+    if (imgAspect > pageAspect) {
+      drawH = maxW / imgAspect;
+    } else {
+      drawW = maxH * imgAspect;
+    }
+    const ox = (mm.w - drawW) / 2;
+    const oy = (mm.h - drawH) / 2;
+    pdf.addImage(jpeg, "JPEG", ox, oy, drawW, drawH, undefined, "FAST");
+    const dataUrl = pdf.output("datauristring");
+    const filename = `fayframe-text-behind-${options.size.id}.pdf`;
+    return {
+      dataUrl,
+      filename,
+      bytes: approxBytesFromDataUrl(dataUrl),
+    };
+  }
+
+  options.onProgress?.("Encoding…");
   const format = options.format;
   const dataUrl =
     format === "image/png"
       ? options.canvas.toDataURL("image/png")
       : options.canvas.toDataURL(format, options.quality ?? 0.92);
 
-  const ext =
-    EXPORT_FORMATS.find((f) => f.id === format)?.ext || "png";
+  const ext = EXPORT_FORMATS.find((f) => f.id === format)?.ext || "png";
   const filename = `fayframe-text-behind-${targetW}x${targetH}.${ext}`;
-  return { dataUrl, filename };
+  return {
+    dataUrl,
+    filename,
+    bytes: approxBytesFromDataUrl(dataUrl),
+  };
 }
 
 export function downloadExport(dataUrl: string, filename: string) {
   triggerDownload(dataUrl, filename);
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
-  });
 }

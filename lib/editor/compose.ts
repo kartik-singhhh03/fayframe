@@ -7,13 +7,11 @@ export interface ComposeOptions {
   foregroundSrc: string | null;
   textSets: TextSet[];
   viewport?: ImageViewport;
-  /** Extra draw pass after text-behind, before foreground (frames, posters). */
   drawMidground?: (
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number
   ) => void;
-  /** Extra draw pass after foreground (stickers, overlays). */
   drawOverlay?: (
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -33,6 +31,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 
 function clampCrop(v: number) {
   return Math.max(0, Math.min(0.35, v));
+}
+
+function cssFilter(viewport: ImageViewport): string {
+  const parts = [
+    `brightness(${viewport.brightness / 100})`,
+    `contrast(${viewport.contrast / 100})`,
+    `saturate(${viewport.saturation / 100})`,
+  ];
+  if (viewport.filter === "grayscale") parts.push("grayscale(1)");
+  if (viewport.filter === "sepia") parts.push("sepia(0.85)");
+  if (viewport.filter === "warm") parts.push("sepia(0.25)", "saturate(1.15)");
+  if (viewport.filter === "cool") parts.push("hue-rotate(195deg)", "saturate(0.9)");
+  return parts.join(" ");
 }
 
 function wrapLines(
@@ -63,6 +74,21 @@ function wrapLines(
   return lines.length ? lines : [""];
 }
 
+function measureLineWidth(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  letterSpacing: number
+) {
+  if (letterSpacing === 0) return ctx.measureText(line).width;
+  return line.split("").reduce((width, char, i, chars) => {
+    return (
+      width +
+      ctx.measureText(char).width +
+      (i < chars.length - 1 ? letterSpacing : 0)
+    );
+  }, 0);
+}
+
 function drawTextBlock(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
@@ -73,19 +99,11 @@ function drawTextBlock(
   ctx.save();
   const fontSizePx = textSet.fontSize * 3;
   ctx.font = `${textSet.fontWeight} ${fontSizePx}px ${textSet.fontFamily}`;
-  ctx.fillStyle = textSet.color;
   ctx.globalAlpha = textSet.opacity;
   ctx.textAlign = textSet.textAlign || "center";
   ctx.textBaseline = "middle";
   (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
     `${textSet.letterSpacing}px`;
-
-  if (textSet.shadowSize > 0) {
-    ctx.shadowColor = textSet.shadowColor;
-    ctx.shadowBlur = textSet.shadowSize * 2;
-    ctx.shadowOffsetX = textSet.shadowSize * 0.35;
-    ctx.shadowOffsetY = textSet.shadowSize * 0.55;
-  }
 
   const x = (canvas.width * (textSet.left + 50)) / 100;
   const y = (canvas.height * (50 - textSet.top)) / 100;
@@ -100,49 +118,113 @@ function drawTextBlock(
   const lines = wrapLines(ctx, textSet.text, maxWidth);
   const lineHeight = fontSizePx * (textSet.lineHeight || 1.05);
   const blockHeight = lineHeight * lines.length;
+  const blockWidth = Math.max(
+    ...lines.map((line) => measureLineWidth(ctx, line, textSet.letterSpacing)),
+    1
+  );
+
+  if (textSet.backgroundColor && textSet.backgroundColor !== "transparent") {
+    const pad = textSet.backgroundPadding || 8;
+    ctx.fillStyle = textSet.backgroundColor;
+    ctx.fillRect(
+      -blockWidth / 2 - pad,
+      -blockHeight / 2 - pad,
+      blockWidth + pad * 2,
+      blockHeight + pad * 2
+    );
+  }
+
+  if (textSet.gradientEnabled) {
+    const grad = ctx.createLinearGradient(0, -blockHeight / 2, 0, blockHeight / 2);
+    grad.addColorStop(0, textSet.color);
+    grad.addColorStop(1, textSet.gradientColor2 || textSet.color);
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = textSet.color;
+  }
+
+  if (textSet.glowSize > 0) {
+    ctx.shadowColor = textSet.glowColor || textSet.color;
+    ctx.shadowBlur = textSet.glowSize * 3;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  } else if (textSet.shadowSize > 0) {
+    ctx.shadowColor = textSet.shadowColor;
+    ctx.shadowBlur = textSet.shadowSize * 2;
+    ctx.shadowOffsetX = textSet.shadowSize * 0.35;
+    ctx.shadowOffsetY = textSet.shadowSize * 0.55;
+  }
+
   let startY = -blockHeight / 2 + lineHeight / 2;
 
-  lines.forEach((line) => {
-    if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
-      ctx.lineWidth = textSet.strokeWidth * 2;
-      ctx.strokeStyle = textSet.strokeColor;
-      ctx.lineJoin = "round";
-      if (textSet.letterSpacing === 0) {
-        ctx.strokeText(line, 0, startY);
+  const paintLine = (line: string, yPos: number, mode: "fill" | "stroke" | "extrude") => {
+    const drawGlyph = (char: string, drawX: number) => {
+      if (mode === "extrude") {
+        const depth = textSet.extrusionDepth || 0;
+        ctx.fillStyle = textSet.extrusionColor || "rgba(0,0,0,0.45)";
+        for (let d = depth; d > 0; d--) {
+          ctx.fillText(char, drawX + d * 0.55, yPos + d * 0.55);
+        }
+        return;
       }
+      if (mode === "stroke") {
+        ctx.lineWidth = textSet.strokeWidth * 2;
+        ctx.strokeStyle = textSet.strokeColor;
+        ctx.lineJoin = "round";
+        ctx.strokeText(char, drawX, yPos);
+        return;
+      }
+      if (textSet.gradientEnabled) {
+        const grad = ctx.createLinearGradient(
+          0,
+          -blockHeight / 2,
+          0,
+          blockHeight / 2
+        );
+        grad.addColorStop(0, textSet.color);
+        grad.addColorStop(1, textSet.gradientColor2 || textSet.color);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = textSet.color;
+      }
+      ctx.fillText(char, drawX, yPos);
+    };
+
+    if (textSet.letterSpacing === 0 && mode !== "extrude") {
+      if (mode === "stroke") {
+        ctx.lineWidth = textSet.strokeWidth * 2;
+        ctx.strokeStyle = textSet.strokeColor;
+        ctx.lineJoin = "round";
+        ctx.strokeText(line, 0, yPos);
+      } else {
+        ctx.fillText(line, 0, yPos);
+      }
+      return;
     }
 
-    if (textSet.letterSpacing === 0) {
-      ctx.fillText(line, 0, startY);
-    } else {
-      const chars = line.split("");
-      const totalWidth = chars.reduce((width, char, i) => {
-        const charWidth = ctx.measureText(char).width;
-        return (
-          width +
-          charWidth +
-          (i < chars.length - 1 ? textSet.letterSpacing : 0)
-        );
-      }, 0);
-      let currentX =
-        textSet.textAlign === "left"
-          ? 0
-          : textSet.textAlign === "right"
-            ? -totalWidth
-            : -totalWidth / 2;
-      chars.forEach((char) => {
-        const charWidth = ctx.measureText(char).width;
-        const drawX = currentX + charWidth / 2;
-        if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
-          ctx.lineWidth = textSet.strokeWidth * 2;
-          ctx.strokeStyle = textSet.strokeColor;
-          ctx.lineJoin = "round";
-          ctx.strokeText(char, drawX, startY);
-        }
-        ctx.fillText(char, drawX, startY);
-        currentX += charWidth + textSet.letterSpacing;
-      });
+    const chars = line.split("");
+    const totalWidth = measureLineWidth(ctx, line, textSet.letterSpacing);
+    let currentX =
+      textSet.textAlign === "left"
+        ? 0
+        : textSet.textAlign === "right"
+          ? -totalWidth
+          : -totalWidth / 2;
+    chars.forEach((char) => {
+      const charWidth = ctx.measureText(char).width;
+      drawGlyph(char, currentX + charWidth / 2);
+      currentX += charWidth + textSet.letterSpacing;
+    });
+  };
+
+  lines.forEach((line) => {
+    if ((textSet.extrusionDepth || 0) > 0) {
+      paintLine(line, startY, "extrude");
     }
+    if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
+      paintLine(line, startY, "stroke");
+    }
+    paintLine(line, startY, "fill");
     startY += lineHeight;
   });
 
@@ -157,6 +239,8 @@ function drawTextSets(
 ) {
   textSets
     .filter((t) => (t.depth || "behind") === depth)
+    .slice()
+    .sort((a, b) => (a.zIndex || a.id) - (b.zIndex || b.id))
     .forEach((textSet) => drawTextBlock(ctx, canvas, textSet));
 }
 
@@ -170,7 +254,11 @@ function applyViewportTransform(
   const ox = ((viewport.offsetX || 0) / 100) * width;
   const oy = ((viewport.offsetY || 0) / 100) * height;
   ctx.translate(width / 2 + ox, height / 2 + oy);
-  ctx.scale(zoom, zoom);
+  ctx.rotate(((viewport.rotation || 0) * Math.PI) / 180);
+  ctx.scale(
+    zoom * (viewport.flipH ? -1 : 1),
+    zoom * (viewport.flipV ? -1 : 1)
+  );
   ctx.translate(-width / 2, -height / 2);
 }
 
@@ -178,7 +266,7 @@ function applyViewportTransform(
  * Text Behind composition order:
  * background → behind text → (optional midground) → foreground cutout → front text → overlay
  *
- * Crop/zoom/pan apply identically to original and cutout so they stay locked.
+ * Crop/zoom/pan/rotate/flip/filters apply identically to original and cutout.
  */
 export async function composeScene(options: ComposeOptions): Promise<string> {
   const {
@@ -189,7 +277,7 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
     drawMidground,
     drawOverlay,
   } = options;
-  const viewport = options.viewport || DEFAULT_IMAGE_VIEWPORT;
+  const viewport = { ...DEFAULT_IMAGE_VIEWPORT, ...(options.viewport || {}) };
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable");
 
@@ -211,6 +299,7 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
   canvas.height = Math.round(cropH);
 
   ctx.save();
+  ctx.filter = cssFilter(viewport);
   applyViewportTransform(ctx, canvas.width, canvas.height, viewport);
 
   ctx.drawImage(
@@ -225,6 +314,7 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
     canvas.height
   );
 
+  ctx.filter = "none";
   drawTextSets(ctx, canvas, textSets, "behind");
 
   if (drawMidground) {
@@ -233,6 +323,7 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
 
   if (foregroundSrc) {
     const fg = await loadImage(foregroundSrc);
+    ctx.filter = cssFilter(viewport);
     ctx.drawImage(
       fg,
       cropX,
@@ -244,6 +335,7 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
       canvas.width,
       canvas.height
     );
+    ctx.filter = "none";
   }
 
   drawTextSets(ctx, canvas, textSets, "front");
@@ -265,4 +357,9 @@ export function triggerDownload(
   link.download = filename;
   link.href = dataUrl;
   link.click();
+}
+
+/** CSS filter string for live preview (matches compose). */
+export function viewportCssFilter(viewport: ImageViewport): string {
+  return cssFilter({ ...DEFAULT_IMAGE_VIEWPORT, ...viewport });
 }

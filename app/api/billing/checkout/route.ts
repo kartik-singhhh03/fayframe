@@ -2,21 +2,32 @@ import { createRouteHandlerClient } from "@supabase/auth-helpers-nextjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDodoClient } from "@/lib/billing/dodo";
-import { resolveDodoProductId, type PlanKey } from "@/lib/billing/plans";
+import {
+  isLiveCheckoutEnabled,
+  isPlanKey,
+  resolveDodoProductId,
+} from "@/lib/billing/plans";
+import { rateLimit } from "@/lib/billing/rate-limit";
 
-const ALLOWED_PLANS: PlanKey[] = [
-  "starter_monthly",
-  "pro_monthly",
-  "pro_yearly",
-];
+export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const planKey = body?.planKey as PlanKey;
-
-    if (!ALLOWED_PLANS.includes(planKey)) {
+    if (!isPlanKey(body?.planKey)) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
+    }
+    const planKey = body.planKey;
+
+    const envMode = process.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode";
+    if (envMode === "live_mode" && !isLiveCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          error:
+            "Live Dodo checkout is gated (DODO_LIVE_CHECKOUT_ENABLED=false). Use test_mode until compliance clearance.",
+        },
+        { status: 403 }
+      );
     }
 
     const supabase = createRouteHandlerClient({ cookies });
@@ -25,7 +36,22 @@ export async function POST(req: Request) {
     } = await supabase.auth.getSession();
 
     if (!session?.user) {
-      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
+    const limited = rateLimit({
+      key: `checkout:${session.user.id}`,
+      limit: 8,
+      windowMs: 60_000,
+    });
+    if (!limited.ok) {
+      return NextResponse.json(
+        { error: "Too many checkout attempts. Try again shortly." },
+        { status: 429 }
+      );
     }
 
     const productId = resolveDodoProductId(planKey);
@@ -33,9 +59,17 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            "Dodo product ID is not configured for this plan. Set DODO_PRODUCT_ID_* env vars.",
+            "Dodo product ID is not configured for this plan. Set DODO_PRODUCT_ID_PRO_MONTHLY / DODO_PRODUCT_ID_PRO_YEARLY.",
         },
         { status: 500 }
+      );
+    }
+
+    // Never accept browser-supplied product IDs or prices.
+    if (body?.product_id || body?.price || body?.amount) {
+      return NextResponse.json(
+        { error: "Client-supplied product pricing is not allowed" },
+        { status: 400 }
       );
     }
 
@@ -57,9 +91,7 @@ export async function POST(req: Request) {
       customer: {
         email,
         name:
-          session.user.user_metadata?.full_name ||
-          email ||
-          "Fayframe user",
+          session.user.user_metadata?.full_name || email || "Fayframe user",
       },
       return_url: returnUrl,
       metadata: {

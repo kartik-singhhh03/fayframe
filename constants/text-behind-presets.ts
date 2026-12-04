@@ -46,6 +46,15 @@ function layer(
     depth: "behind",
     visible: true,
     locked: false,
+    zIndex: 1,
+    gradientEnabled: false,
+    gradientColor2: "#ff4d2e",
+    glowSize: 0,
+    glowColor: "rgba(255,255,255,0.8)",
+    extrusionDepth: 0,
+    extrusionColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "transparent",
+    backgroundPadding: 8,
     ...partial,
   };
 }
@@ -158,7 +167,7 @@ export const TEXT_BEHIND_PRESETS: TextBehindPreset[] = [
     category: "Editorial",
     description: "Tall elegant masthead with gold accent line.",
     swatch: ["#c9a227", "#2b2118"],
-    free: true,
+    free: false,
     textSets: [
       layer({
         text: "ATELIER",
@@ -191,7 +200,7 @@ export const TEXT_BEHIND_PRESETS: TextBehindPreset[] = [
     category: "Fashion",
     description: "Magazine-serif issue title with restrained tracking.",
     swatch: ["#111111", "#f4f0ea"],
-    free: true,
+    free: false,
     textSets: [
       layer({
         text: "ISSUE",
@@ -226,7 +235,7 @@ export const TEXT_BEHIND_PRESETS: TextBehindPreset[] = [
     category: "Nightlife",
     description: "Electric outline glow for nightlife and streamer looks.",
     swatch: ["#39ff14", "#120818"],
-    free: true,
+    free: false,
     textSets: [
       layer({
         text: "AFTER DARK",
@@ -262,7 +271,7 @@ export const TEXT_BEHIND_PRESETS: TextBehindPreset[] = [
     category: "Vintage",
     description: "Chunky display with warm vintage fill and outline.",
     swatch: ["#f4a261", "#264653"],
-    free: true,
+    free: false,
     textSets: [
       layer({
         text: "REWIND",

@@ -41,13 +41,20 @@ function ControlRow({
   );
 }
 
-export function TextBehindPanel({ userId }: { userId: string }) {
+export function TextBehindPanel({
+  userId,
+  isPro = false,
+}: {
+  userId: string;
+  isPro?: boolean;
+}) {
   const {
     state,
     addTextSet,
     updateTextSet,
     removeTextSet,
     duplicateTextSet,
+    reorderTextSet,
     applyTextBehindPreset,
   } = useScene();
 
@@ -66,32 +73,36 @@ export function TextBehindPanel({ userId }: { userId: string }) {
           Style presets
         </p>
         <div className="grid grid-cols-2 gap-2">
-          {TEXT_BEHIND_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() =>
-                applyTextBehindPreset(preset.id, presetToTextSets(preset))
-              }
-              className="rounded-xl border border-border p-2 text-left transition hover:border-[color:var(--ff-ember)]"
+          {TEXT_BEHIND_PRESETS.map((preset) => {
+            const locked = !preset.free && !isPro;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={locked}
+                onClick={() =>
+                  applyTextBehindPreset(preset.id, presetToTextSets(preset))
+                }
+                className="rounded-xl border border-border bg-surface p-2 text-left transition hover:border-sage disabled:cursor-not-allowed disabled:opacity-55"
               style={
                 state.activePresetId === preset.id
-                  ? { borderColor: "var(--ff-ember)" }
+                  ? { borderColor: "var(--forest)", background: "var(--surface-sage)" }
                   : undefined
               }
-            >
-              <div
-                className="mb-2 h-10 rounded-lg"
-                style={{
-                  background: `linear-gradient(135deg, ${preset.swatch[1]}, ${preset.swatch[0]})`,
-                }}
-              />
-              <p className="text-xs font-medium leading-tight">{preset.name}</p>
-              <p className="text-[10px] text-muted-foreground">
-                {preset.free ? "Free" : "Pro"}
-              </p>
-            </button>
-          ))}
+              >
+                <div
+                  className="mb-2 h-10 rounded-lg"
+                  style={{
+                    background: `linear-gradient(135deg, ${preset.swatch[1]}, ${preset.swatch[0]})`,
+                  }}
+                />
+                <p className="text-xs font-medium leading-tight">{preset.name}</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {preset.free ? "Free" : "Pro"}
+                </p>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -105,17 +116,43 @@ export function TextBehindPanel({ userId }: { userId: string }) {
         </p>
       )}
       <ScrollArea className="h-[min(52vh,calc(100vh-22rem))] pr-2 lg:h-[calc(100vh-26rem)]">
-        <Accordion type="single" collapsible className="w-full">
+        <div className="mb-2 flex flex-wrap gap-2">
           {state.textSets.map((textSet) => (
-            <TextCustomizer
-              key={textSet.id}
-              textSet={textSet}
-              handleAttributeChange={updateTextSet}
-              removeTextSet={removeTextSet}
-              duplicateTextSet={duplicateTextSet}
-              userId={userId}
-            />
+            <div key={`order-${textSet.id}`} className="flex items-center gap-1 text-xs">
+              <span className="max-w-[6rem] truncate text-muted-foreground">
+                {textSet.text}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => reorderTextSet(textSet.id, "down")}
+              >
+                ↓
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => reorderTextSet(textSet.id, "up")}
+              >
+                ↑
+              </Button>
+            </div>
           ))}
+        </div>
+        <Accordion type="single" collapsible className="w-full">
+          {state.textSets
+            .slice()
+            .sort((a, b) => (a.zIndex || a.id) - (b.zIndex || b.id))
+            .map((textSet) => (
+              <TextCustomizer
+                key={textSet.id}
+                textSet={textSet}
+                handleAttributeChange={updateTextSet}
+                removeTextSet={removeTextSet}
+                duplicateTextSet={duplicateTextSet}
+                userId={userId}
+              />
+            ))}
         </Accordion>
       </ScrollArea>
     </div>
@@ -153,11 +190,11 @@ export function PopOutPanel() {
             key={variant.id}
             type="button"
             onClick={() => setPolaroidVariant(variant.id)}
-            className="rounded-xl border border-border p-3 text-left transition hover:border-[color:var(--ff-ember)]"
+            className="rounded-xl border border-border p-3 text-left transition hover:border-sage"
             style={
               state.popOutPreset === "polaroid" &&
               state.polaroidVariant === variant.id
-                ? { borderColor: "var(--ff-ember)" }
+                ? { borderColor: "var(--forest)" }
                 : undefined
             }
           >
@@ -180,10 +217,10 @@ export function PopOutPanel() {
               key={preset.id}
               type="button"
               onClick={() => setPopOutPreset(preset.id)}
-              className="rounded-xl border border-border p-3 text-left opacity-80 transition hover:border-[color:var(--ff-ember)]"
+              className="rounded-xl border border-border p-3 text-left opacity-80 transition hover:border-sage"
               style={
                 state.popOutPreset === preset.id
-                  ? { borderColor: "var(--ff-ember)", opacity: 1 }
+                  ? { borderColor: "var(--forest)", opacity: 1 }
                   : undefined
               }
             >
