@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/admin/house-promotions", label: "House Promotions" },
   { href: "/admin/promotions", label: "Promotional Campaigns" },
   { href: "/admin/live-activity", label: "Live Activity" },
+  { href: "/admin/billing-readiness", label: "Billing Readiness" },
 ] as const;
 
 export default function AdminNav() {

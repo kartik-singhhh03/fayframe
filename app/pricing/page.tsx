@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import SiteHeader from "@/components/site/site-header";
+import SiteFooter from "@/components/site/site-footer";
 import { Button } from "@/components/ui/button";
 import {
   FAYFRAME_PLANS,
@@ -12,16 +13,25 @@ import {
   type BillingCountry,
   type PlanKey,
 } from "@/lib/billing/plans";
+import {
+  CUSTOMER_CHECKOUT_UNAVAILABLE,
+  sanitizeCheckoutClientError,
+} from "@/lib/billing/checkout-readiness";
 import { useUser } from "@/hooks/useUser";
 import { useToast } from "@/hooks/use-toast";
 
 export default function PricingPage() {
-  const { user } = useUser();
+  const { user, isLoading: userLoading } = useUser();
   const { toast } = useToast();
   const [campaignId, setCampaignId] = useState("");
   const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
   const [country, setCountry] = useState<BillingCountry>("OTHER");
-  const [checkoutAvailable, setCheckoutAvailable] = useState(true);
+  /** Fail-closed until /api/health confirms availability. */
+  const [checkoutAvailable, setCheckoutAvailable] = useState(false);
+  const [healthLoaded, setHealthLoaded] = useState(false);
+  const [paymentsEnvironment, setPaymentsEnvironment] = useState<
+    "live_mode" | "test_mode" | "unknown"
+  >("unknown");
 
   useEffect(() => {
     try {
@@ -47,31 +57,46 @@ export default function PricingPage() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/health")
+    fetch("/api/health", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
-        // Available in test mode always; in live mode only when live Pro checkout is on.
-        if (typeof data?.checks?.proCheckoutAvailable === "boolean") {
-          setCheckoutAvailable(data.checks.proCheckoutAvailable);
+        setCheckoutAvailable(
+          data?.checks?.proCheckoutAvailable === true
+        );
+        const env = data?.checks?.paymentsEnvironment;
+        if (env === "live_mode" || env === "test_mode") {
+          setPaymentsEnvironment(env);
         }
       })
-      .catch(() => setCheckoutAvailable(true));
+      .catch(() => {
+        setCheckoutAvailable(false);
+      })
+      .finally(() => setHealthLoaded(true));
   }, []);
 
+  const pricingReturnPath = () => {
+    const params = new URLSearchParams();
+    if (campaignId) params.set("campaign", campaignId);
+    const q = params.toString();
+    return q ? `/pricing?${q}` : "/pricing";
+  };
+
   const startCheckout = async (planKey: PlanKey) => {
+    if (!healthLoaded) return;
+
     if (!checkoutAvailable) {
       toast({
         title: "Checkout unavailable",
-        description:
-          "Pro checkout is temporarily unavailable while billing setup is being finalized.",
+        description: CUSTOMER_CHECKOUT_UNAVAILABLE,
       });
       return;
     }
+
+    if (userLoading) return;
+
     if (!user) {
-      toast({
-        title: "Sign in required",
-        description: "Open your account and sign in with Google before upgrading.",
-      });
+      const next = encodeURIComponent(pricingReturnPath());
+      window.location.assign(`/account?next=${next}`);
       return;
     }
 
@@ -93,12 +118,9 @@ export default function PricingPage() {
           : error instanceof Error
             ? error.message
             : "Could not start checkout.";
-      const safe = /DODO_|LIVE_CHECKOUT|environment variable/i.test(raw)
-        ? "Pro checkout is temporarily unavailable. Free tools remain available."
-        : raw;
       toast({
         title: "Checkout unavailable",
-        description: safe,
+        description: sanitizeCheckoutClientError(raw),
         variant: "destructive",
       });
     } finally {
@@ -109,7 +131,12 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
-      <section className="ff-section">
+      <section
+        className="ff-section"
+        data-pro-checkout-available={checkoutAvailable ? "true" : "false"}
+        data-payments-environment={paymentsEnvironment}
+        data-health-loaded={healthLoaded ? "true" : "false"}
+      >
         <p className="ff-kicker">Pricing</p>
         <h1 className="text-4xl md:text-6xl leading-[1.08]">
           Free tools. Pro when you need more.
@@ -131,7 +158,7 @@ export default function PricingPage() {
           </p>
         )}
 
-        {!checkoutAvailable && (
+        {healthLoaded && !checkoutAvailable && (
           <p
             className="mt-6 max-w-2xl rounded-2xl border border-border bg-surface-sage/60 px-4 py-3 text-sm leading-relaxed text-forest"
             role="status"
@@ -195,19 +222,19 @@ export default function PricingPage() {
                 {checkoutAvailable ? (
                   <Button
                     className="mt-8 min-h-12"
-                    disabled={loadingPlan === plan.key}
+                    disabled={loadingPlan === plan.key || userLoading}
                     onClick={() => startCheckout(plan.key)}
                   >
                     {loadingPlan === plan.key ? "Redirecting…" : "Get Pro"}
                   </Button>
                 ) : (
                   <Button className="mt-8 min-h-12" disabled>
-                    Temporarily unavailable
+                    {healthLoaded ? "Temporarily unavailable" : "Checking…"}
                   </Button>
                 )}
                 <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                   {checkoutAvailable
-                    ? "Monthly or yearly subscription. Cancel anytime from your account billing portal."
+                    ? "Monthly or yearly subscription. Cancel anytime from your account billing portal. Sign in with Google to upgrade."
                     : "Free tools stay available while Pro checkout is being finalized."}
                 </p>
               </div>
@@ -215,7 +242,7 @@ export default function PricingPage() {
           })}
         </div>
       </section>
-
+      <SiteFooter />
     </div>
   );
 }

@@ -9,7 +9,7 @@ import {
 } from "@/components/site/product-showcases";
 import PricingTeaser from "@/components/site/pricing-teaser";
 import BrandSignature from "@/components/site/brand-signature";
-import BrandLogo from "@/components/site/brand-logo";
+import SiteFooter from "@/components/site/site-footer";
 import { Button } from "@/components/ui/button";
 import AdSenseSlot from "@/components/ads/adsense-slot";
 import SponsorGrid from "@/components/sponsors/sponsor-grid";
@@ -269,26 +269,7 @@ export default function LandingPage() {
 
       <BrandSignature />
 
-      <footer className="border-t border-border px-5 py-10 text-sm text-muted-foreground md:px-10">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-2">
-            <BrandLogo variant="dark" size="sm" className="text-foreground" />
-            <p>
-              © {new Date().getFullYear()} Fayframe — text behind image &amp;
-              background remover.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            <Link href="/studio">Text Behind</Link>
-            <Link href="/remove-background">Remove BG</Link>
-            <Link href="/advertise">Advertise</Link>
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/privacy">Privacy</Link>
-            <Link href="/terms">Terms</Link>
-            <Link href="/account">Account</Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

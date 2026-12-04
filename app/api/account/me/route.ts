@@ -73,6 +73,11 @@ export async function GET() {
       );
     }
 
+    const { getCheckoutReadiness } = await import(
+      "@/lib/billing/checkout-readiness"
+    );
+    const readiness = getCheckoutReadiness();
+
     return NextResponse.json({
       user: {
         id: session.user.id,
@@ -80,8 +85,9 @@ export async function GET() {
         provider: providerFromUser(session.user),
       },
       profile: result.profile,
-      liveCheckoutEnabled: process.env.DODO_LIVE_CHECKOUT_ENABLED === "true",
-      environment: process.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode",
+      liveCheckoutEnabled: readiness.liveProCheckout,
+      proCheckoutAvailable: readiness.proCheckoutAvailable,
+      environment: readiness.environment,
     });
   } catch (error) {
     return NextResponse.json(

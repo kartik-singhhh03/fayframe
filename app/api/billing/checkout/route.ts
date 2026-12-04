@@ -4,7 +4,12 @@ import { NextResponse } from "next/server";
 import { resolveBillingReturnUrl } from "@/lib/app-base-url";
 import { getDodoClient } from "@/lib/billing/dodo";
 import {
-  isLiveCheckoutEnabled,
+  CUSTOMER_CHECKOUT_UNAVAILABLE,
+  getCheckoutReadiness,
+  isMerchantNotLiveError,
+  logCheckoutBlocked,
+} from "@/lib/billing/checkout-readiness";
+import {
   isPlanKey,
   resolveDodoProductId,
   type PlanKey,
@@ -27,15 +32,17 @@ export async function POST(req: Request) {
     }
     const planKey = body.planKey;
 
-    const envMode = process.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode";
-    if (envMode === "live_mode" && !isLiveCheckoutEnabled()) {
-        return NextResponse.json(
-          {
-            error:
-              "Pro checkout is temporarily unavailable while billing setup is being finalized.",
-          },
-          { status: 403 }
-        );
+    const readiness = getCheckoutReadiness();
+    if (!readiness.proCheckoutAvailable) {
+      logCheckoutBlocked({
+        surface: "pro",
+        reason: readiness.proBlockReason || "pro_checkout_unavailable",
+        planKey,
+      });
+      return NextResponse.json(
+        { error: CUSTOMER_CHECKOUT_UNAVAILABLE },
+        { status: 403 }
+      );
     }
 
     const supabase = createRouteHandlerClient({ cookies });
@@ -64,12 +71,17 @@ export async function POST(req: Request) {
 
     const productId = resolveDodoProductId(planKey);
     if (!productId) {
+      logCheckoutBlocked({
+        surface: "pro",
+        reason:
+          planKey === "pro_monthly"
+            ? "pro_monthly_product_id_missing"
+            : "pro_yearly_product_id_missing",
+        planKey,
+      });
       return NextResponse.json(
-        {
-          error:
-            "Pro checkout is temporarily unavailable. Please try again later.",
-        },
-        { status: 500 }
+        { error: CUSTOMER_CHECKOUT_UNAVAILABLE },
+        { status: 503 }
       );
     }
 
@@ -162,11 +174,21 @@ export async function POST(req: Request) {
       session_id: checkout.session_id,
     });
   } catch (error) {
+    if (isMerchantNotLiveError(error)) {
+      logCheckoutBlocked({
+        surface: "pro",
+        reason: "merchant_not_live",
+      });
+      return NextResponse.json(
+        { error: CUSTOMER_CHECKOUT_UNAVAILABLE, code: "merchant_not_live" },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       {
-        error: error instanceof Error ? error.message : "Checkout failed",
+        error: CUSTOMER_CHECKOUT_UNAVAILABLE,
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import SiteHeader from "@/components/site/site-header";
+import SiteFooter from "@/components/site/site-footer";
 import AdvertiseClient from "@/components/sponsors/advertise-client";
 import { getSponsorContactEmail } from "@/lib/sponsors/pricing";
 import { getSiteUrl } from "@/lib/seo/site";
@@ -31,6 +32,7 @@ export default function AdvertisePage() {
           </Suspense>
         </div>
       </section>
+      <SiteFooter />
     </div>
   );
 }

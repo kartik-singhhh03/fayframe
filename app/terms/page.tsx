@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/components/site/site-header";
+import SiteFooter from "@/components/site/site-footer";
 import { getSiteUrl } from "@/lib/seo/site";
 
 export const metadata: Metadata = {
@@ -35,6 +36,7 @@ export default function TermsPage() {
           .
         </p>
       </article>
+      <SiteFooter />
     </div>
   );
 }

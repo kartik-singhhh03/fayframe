@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
+import SiteFooter from "@/components/site/site-footer";
 import RemoveBgClient from "@/components/remove-bg/remove-bg-client";
 import ToolSponsors from "@/components/sponsors/tool-sponsors";
 import { getSiteUrl } from "@/lib/seo/site";
@@ -136,6 +137,7 @@ export default function RemoveBackgroundPage() {
       </section>
 
       <ToolSponsors placement="remove_background" />
+      <SiteFooter />
     </div>
   );
 }

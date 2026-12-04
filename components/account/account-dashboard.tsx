@@ -26,6 +26,7 @@ type MeResponse = {
   user: { id: string; email: string | null; provider: string };
   profile: AccountProfile;
   liveCheckoutEnabled: boolean;
+  proCheckoutAvailable?: boolean;
   environment: string;
 };
 
@@ -340,7 +341,9 @@ export default function AccountDashboard() {
             <p className="mt-4 text-xs text-muted-foreground">
               Pro from {monthlyPrice.display}/month or {yearlyPrice.display}
               /year ({monthlyPrice.currency} catalogue).{" "}
-              {me.liveCheckoutEnabled || me.environment !== "live_mode"
+              {me.proCheckoutAvailable === true ||
+              (me.proCheckoutAvailable !== false &&
+                (me.liveCheckoutEnabled || me.environment !== "live_mode"))
                 ? "Checkout opens in a secure payment window."
                 : "Pro checkout is temporarily unavailable while billing setup is being finalized."}
             </p>

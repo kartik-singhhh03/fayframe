@@ -2,7 +2,12 @@ import { createRouteHandlerClient } from "@supabase/auth-helpers-nextjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getDodoClient } from "@/lib/billing/dodo";
-import { isLiveCheckoutEnabled } from "@/lib/billing/plans";
+import {
+  CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE,
+  getCheckoutReadiness,
+  isMerchantNotLiveError,
+  logCheckoutBlocked,
+} from "@/lib/billing/checkout-readiness";
 import { rateLimit } from "@/lib/billing/rate-limit";
 import {
   isSponsorTokenExpired,
@@ -14,7 +19,6 @@ import { absoluteAppUrl } from "@/lib/app-base-url";
 import {
   getSponsorLaunchDiscountCode,
   getSponsorProductId,
-  isSponsorLiveEnabled,
 } from "@/lib/sponsors/pricing";
 import {
   expireUnpaidApprovals,
@@ -40,17 +44,16 @@ export async function POST(req: Request) {
       );
     }
 
-    const envMode = process.env.DODO_PAYMENTS_ENVIRONMENT || "test_mode";
-    if (envMode === "live_mode") {
-      if (!isLiveCheckoutEnabled() || !isSponsorLiveEnabled()) {
-        return NextResponse.json(
-          {
-            error:
-              "Sponsorship checkout is temporarily unavailable while billing setup is being finalized.",
-          },
-          { status: 403 }
-        );
-      }
+    const readiness = getCheckoutReadiness();
+    if (!readiness.sponsorCheckoutAvailable) {
+      logCheckoutBlocked({
+        surface: "sponsor",
+        reason: readiness.sponsorBlockReason || "sponsor_checkout_unavailable",
+      });
+      return NextResponse.json(
+        { error: CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE },
+        { status: 403 }
+      );
     }
 
     const supabase = createRouteHandlerClient({ cookies });
@@ -88,12 +91,13 @@ export async function POST(req: Request) {
 
     const productId = getSponsorProductId();
     if (!productId) {
+      logCheckoutBlocked({
+        surface: "sponsor",
+        reason: "sponsor_product_id_missing",
+      });
       return NextResponse.json(
-        {
-          error:
-            "Sponsorship checkout is temporarily unavailable. Please try again later.",
-        },
-        { status: 500 }
+        { error: CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE },
+        { status: 503 }
       );
     }
 
@@ -307,9 +311,22 @@ export async function POST(req: Request) {
       payment_deadline: row.payment_deadline,
     });
   } catch (error) {
+    if (isMerchantNotLiveError(error)) {
+      logCheckoutBlocked({
+        surface: "sponsor",
+        reason: "merchant_not_live",
+      });
+      return NextResponse.json(
+        {
+          error: CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE,
+          code: "merchant_not_live",
+        },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Checkout failed" },
-      { status: 500 }
+      { error: CUSTOMER_SPONSOR_CHECKOUT_UNAVAILABLE },
+      { status: 503 }
     );
   }
 }
