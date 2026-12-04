@@ -1,8 +1,8 @@
 # Fayframe
 
-**Create stunning images. Remove backgrounds. Bring your ideas to life.**
+**Put bold text behind anyone. Wipe the background clean.**
 
-Fayframe is a free creative studio for marketers, creators, and small brands — with a clear Pro upgrade path when you need more power.
+Fayframe is a free creative studio for the viral text-behind look and transparent cutouts — with a clear Pro upgrade path when you need more power.
 
 | Tool | What you get | Price |
 | --- | --- | --- |

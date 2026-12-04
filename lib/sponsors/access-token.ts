@@ -103,3 +103,18 @@ export function buildGuestExchangeUrl(applicationId: string, rawToken: string): 
     `${applicationId}.${rawToken}`
   )}`;
 }
+
+/** Post-approval payment link — token in hash only (not query/referrer). */
+export function buildApprovalPaymentUrl(
+  applicationId: string,
+  paymentToken: string
+): string {
+  return `${siteOrigin()}/advertise/pay#${encodeURIComponent(
+    `${applicationId}.${paymentToken}`
+  )}`;
+}
+
+export function buildAdminReviewUrl(applicationId?: string): string {
+  const base = `${siteOrigin()}/admin/sponsors`;
+  return applicationId ? `${base}?application=${encodeURIComponent(applicationId)}` : base;
+}

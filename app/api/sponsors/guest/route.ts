@@ -10,7 +10,7 @@ import { serviceDb } from "@/lib/sponsors/service";
 export const dynamic = "force-dynamic";
 
 const SAFE_FIELDS =
-  "id,brand_name,tagline,slot_number,application_status,logo_public_url,rejection_reason,campaign_start,campaign_end,contact_email,destination_url,created_at,updated_at";
+  "id,brand_name,tagline,slot_number,application_status,logo_public_url,rejection_reason,requested_changes,payment_deadline,campaign_start,campaign_end,contact_email,destination_url,additional_notes,created_at,updated_at";
 
 export async function GET(req: Request) {
   try {

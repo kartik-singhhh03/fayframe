@@ -30,10 +30,15 @@ export default function AdSenseSlot({
     process.env.NEXT_PUBLIC_ADSENSE_CLIENT || "ca-pub-1609710199882100";
 
   useEffect(() => {
+    const nodes = document.querySelectorAll("ins.adsbygoogle");
+    const uninitialized = Array.from(nodes).filter(
+      (el) => !(el as HTMLElement).dataset.adsbygoogleStatus
+    );
+    if (uninitialized.length === 0) return;
     try {
       (window.adsbygoogle = window.adsbygoogle || []).push({});
     } catch {
-      // Ad blockers / missing slot IDs are non-fatal.
+      // Ad blockers / already-filled slots / missing IDs are non-fatal.
     }
   }, [placement, slot]);
 

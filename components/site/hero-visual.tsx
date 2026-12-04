@@ -42,9 +42,9 @@ export default function HeroVisual() {
       </div>
 
       <p className="ff-hero-display-type">
-        Create stunning
+        Behind
         <br />
-        images.
+        you.
       </p>
 
       <div className="ff-hero-subject">

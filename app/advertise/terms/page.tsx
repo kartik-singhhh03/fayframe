@@ -14,8 +14,9 @@ export default function AdvertiseTermsPage() {
         <h1 className="text-3xl text-forest">Sponsorship terms</h1>
         <p>
           Fayframe sponsorships are paid placements. Inventory is limited to twelve
-          homepage frames. Ads are manually reviewed and may be rejected. The
-          initial payment is refunded when an application is rejected. Subscriptions
+          homepage frames. Submitting a sponsorship request is free and does not
+          charge your card. Ads are manually reviewed. Payment is requested only
+          after approval, via a secure link that expires if unpaid. Subscriptions
           renew monthly unless cancelled. Placement ends at the paid-through date
           after cancellation. Impressions and clicks are not guaranteed. Advertisers
           must own or have rights to creative assets. Fayframe may pause unsafe or

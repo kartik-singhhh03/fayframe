@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Syne, Figtree } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import SupabaseProvider from "@/providers/SupabaseProvider";
 import UserProvider from "@/providers/UserProvider";
@@ -11,16 +11,32 @@ import AdSenseScript from "@/components/ads/adsense-script";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
 
-const display = Syne({
-  subsets: ["latin"],
+/**
+ * Self-hosted OFL fonts (no next/font/google network fetch at build time).
+ * Sources: https://github.com/google/fonts (ofl/syne, ofl/figtree)
+ */
+const display = localFont({
+  src: [
+    {
+      path: "../public/fonts/syne/Syne-Variable.ttf",
+      weight: "400 800",
+      style: "normal",
+    },
+  ],
   variable: "--font-ff-display",
-  weight: ["500", "600", "700", "800"],
+  display: "swap",
 });
 
-const body = Figtree({
-  subsets: ["latin"],
+const body = localFont({
+  src: [
+    {
+      path: "../public/fonts/figtree/Figtree-Variable.ttf",
+      weight: "300 900",
+      style: "normal",
+    },
+  ],
   variable: "--font-ff-body",
-  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const site = getSiteUrl();
@@ -32,7 +48,7 @@ export const metadata: Metadata = {
     template: `%s | ${SITE_NAME}`,
   },
   description:
-    "Create stunning text-behind-subject designs and remove image backgrounds online. On-device segmentation, editable typography, transparent PNG/WebP export.",
+    "Put bold text behind anyone and wipe backgrounds clean — free online. On-device cutouts, editable typography, transparent PNG/WebP export.",
   applicationName: SITE_NAME,
   openGraph: {
     type: "website",

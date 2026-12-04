@@ -70,18 +70,18 @@ export default function LandingPage() {
         </div>
         <div className="ff-hero-grid">
           <div className="ff-hero-copy-col">
-            <p className="ff-kicker">Two creative tools · one calm studio</p>
+            <p className="ff-kicker">
+              Free text-behind editor · one-click background remover
+            </p>
             <h1 className="ff-hero-title">
-              Create stunning images.
+              Put bold text behind anyone.
               <br />
-              Remove backgrounds.
-              <br />
-              Bring your ideas to life.
+              Wipe the background clean.
             </h1>
             <p className="ff-hero-copy">
-              Fayframe is a free online studio for text-behind-subject designs
-              and transparent cutouts — on-device segmentation, editable
-              typography, and exports that stay sharp on your phone.
+              The free studio for the viral text-behind look and transparent
+              PNG cutouts — subject detection runs on your device, so your
+              photo stays private while exports stay sharp on your phone.
             </p>
             <div className="ff-cta-row">
               <Button
@@ -104,9 +104,9 @@ export default function LandingPage() {
               <Link href="/pricing">Explore Pro →</Link>
             </p>
             <div className="ff-hero-benefits">
-              <span className="ff-hero-benefit">Free basic tools</span>
-              <span className="ff-hero-benefit">Typography behind subject</span>
-              <span className="ff-hero-benefit">On-device cutouts</span>
+              <span className="ff-hero-benefit">No design skills needed</span>
+              <span className="ff-hero-benefit">Text behind subject</span>
+              <span className="ff-hero-benefit">Transparent PNG cutouts</span>
             </div>
           </div>
 

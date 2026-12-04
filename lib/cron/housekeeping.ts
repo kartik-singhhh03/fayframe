@@ -1,9 +1,11 @@
 import { createServiceSupabase } from "@/lib/billing/entitlements";
+import { expireUnpaidApprovals } from "@/lib/sponsors/service";
 
 export type HousekeepingSummary = {
   ok: boolean;
   skipped?: string;
   holdsReleased: number;
+  unpaidApprovalsExpired: number;
   expiredApplications: number;
   slotsReleased: number;
   presenceDeleted: number;
@@ -14,7 +16,9 @@ export type HousekeepingSummary = {
 const TEMP_LOGO_STATUSES = [
   "cancelled",
   "expired",
+  "rejected",
   "rejected_refunded",
+  "approved_payment_expired",
   "slot_conflict_refund",
 ] as const;
 
@@ -28,27 +32,37 @@ export async function runHousekeeping(): Promise<HousekeepingSummary> {
   const empty: HousekeepingSummary = {
     ok: true,
     holdsReleased: 0,
+    unpaidApprovalsExpired: 0,
     expiredApplications: 0,
     slotsReleased: 0,
     presenceDeleted: 0,
     tempLogosCleared: 0,
   };
 
+  // Notify advertisers whose 48h payment window just expired (DB-time)
+  const unpaidApprovalsExpired = await expireUnpaidApprovals({ notify: true });
+
   const { data, error } = await db.rpc("sponsor_run_housekeeping");
   if (error) {
     // Fallback if migration not applied yet — best-effort durable cleanup
     console.warn("sponsor_run_housekeeping", error.message);
-    return runHousekeepingFallback(db, empty);
+    return {
+      ...(await runHousekeepingFallback(db, empty)),
+      unpaidApprovalsExpired,
+    };
   }
 
   const row = (data || {}) as Record<string, unknown>;
   if (row.skipped === "lock_held") {
-    return { ...empty, skipped: "lock_held" };
+    return { ...empty, skipped: "lock_held", unpaidApprovalsExpired };
   }
 
   const summary: HousekeepingSummary = {
     ok: row.ok !== false,
     holdsReleased: Number(row.holdsReleased || 0),
+    unpaidApprovalsExpired: Number(
+      row.unpaidApprovalsExpired ?? unpaidApprovalsExpired
+    ),
     expiredApplications: Number(row.expiredApplications || 0),
     slotsReleased: Number(row.slotsReleased || 0),
     presenceDeleted: Number(row.presenceDeleted || 0),
@@ -67,6 +81,7 @@ async function runHousekeepingFallback(
 
   const { data: released } = await db.rpc("sponsor_release_expired_holds");
   const holdsReleased = Number(released || 0);
+  const unpaidApprovalsExpired = await expireUnpaidApprovals({ notify: true });
 
   const { data: expired } = await db
     .from("sponsor_applications")
@@ -111,6 +126,7 @@ async function runHousekeepingFallback(
   return {
     ...base,
     holdsReleased,
+    unpaidApprovalsExpired,
     expiredApplications: expired?.length ?? 0,
     slotsReleased,
     presenceDeleted: presenceDeleted ?? 0,

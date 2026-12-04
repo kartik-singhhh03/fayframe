@@ -12,14 +12,18 @@ export default function AdvertiseRefundPage() {
       <article className="ff-section mx-auto max-w-3xl space-y-4 text-sm leading-relaxed text-muted-foreground">
         <h1 className="text-3xl text-forest">Sponsorship refund policy</h1>
         <p>
-          If your sponsorship application is rejected after a successful first
-          payment, Fayframe will refund that initial payment in full via Dodo
-          Payments and cancel the subscription so it does not renew.
+          Submitting a sponsorship request does not take payment. If we decline a
+          request before approval, nothing was charged — no refund is needed.
         </p>
         <p>
-          After an advertisement is approved and live, fees for the current paid
-          period are generally non-refundable. You may cancel renewal anytime; the
-          placement remains through the verified paid-through date (subject to
+          After approval, you receive a time-limited payment link. If you do not
+          complete payment before the deadline, the slot hold is released and no
+          charge applies.
+        </p>
+        <p>
+          After an advertisement is approved, paid, and live, fees for the current
+          paid period are generally non-refundable. You may cancel renewal anytime;
+          the placement remains through the verified paid-through date (subject to
           moderation for policy violations).
         </p>
         <p>

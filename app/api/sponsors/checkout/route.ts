@@ -15,10 +15,20 @@ import {
   getSponsorProductId,
   isSponsorLiveEnabled,
 } from "@/lib/sponsors/pricing";
-import { reserveSlot, serviceDb, transitionApplication } from "@/lib/sponsors/service";
+import {
+  expireUnpaidApprovals,
+  serviceDb,
+  transitionApplication,
+} from "@/lib/sponsors/service";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
+/**
+ * Checkout only after admin approval.
+ * Requires approved_awaiting_payment (or checkout_pending retry) + payment token.
+ * Never trusts client-supplied price/product/currency.
+ */
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -48,18 +58,19 @@ export async function POST(req: Request) {
     } = await supabase.auth.getSession();
 
     const applicationId = String(body.applicationId || "");
-    const bodyToken = String(body.accessToken || "");
+    const paymentToken = String(body.paymentToken || "");
+    const bodyAccessToken = String(body.accessToken || "");
     const cookieCreds = readSponsorAccessCookie();
     const cookieToken =
       cookieCreds?.applicationId === applicationId ? cookieCreds.token : "";
-    const accessToken = bodyToken || cookieToken;
-    const slotNumber = Number(body.slotNumber);
-    if (!applicationId || !Number.isInteger(slotNumber)) {
+    const accessToken = bodyAccessToken || cookieToken;
+
+    if (!applicationId) {
       return NextResponse.json({ error: "Invalid application" }, { status: 400 });
     }
-    if (!session?.user && !accessToken) {
+    if (!paymentToken && !session?.user && !accessToken) {
       return NextResponse.json(
-        { error: "Missing application access token" },
+        { error: "Missing payment or access token" },
         { status: 400 }
       );
     }
@@ -85,6 +96,8 @@ export async function POST(req: Request) {
       );
     }
 
+    await expireUnpaidApprovals();
+
     const db = serviceDb();
     const { data: candidates } = await db
       .from("sponsor_applications")
@@ -100,32 +113,110 @@ export async function POST(req: Request) {
     const ownsByUser = Boolean(
       session?.user?.id && row.user_id === session.user.id
     );
-    const ownsByToken =
+    const ownsByAccess =
       Boolean(accessToken) &&
       !isSponsorTokenExpired(row.access_token_expires_at) &&
       sponsorAccessTokensEqual(accessToken, row.access_token_hash);
-    // Email-only ownership removed (IDOR if applicationId leaks).
-    if (!ownsByUser && !ownsByToken) {
+    const ownsByPayment =
+      Boolean(paymentToken) &&
+      !isSponsorTokenExpired(row.payment_token_expires_at) &&
+      sponsorAccessTokensEqual(paymentToken, row.payment_token_hash);
+
+    if (!ownsByUser && !ownsByAccess && !ownsByPayment) {
       return NextResponse.json(
-        { error: "Application not found or access token invalid" },
+        { error: "Application not found or payment link invalid" },
         { status: 404 }
       );
     }
 
-    if (ownsByToken && accessToken) {
-      setSponsorAccessCookie(applicationId, accessToken);
-    }
-
-    const reserved = await reserveSlot(slotNumber, applicationId);
-    if (!reserved?.ok) {
+    // Payment link is required for post-approval checkout (single-application scoped).
+    if (!ownsByPayment) {
       return NextResponse.json(
         {
           error:
-            reserved?.error === "slot_held" || reserved?.error === "slot_unavailable"
-              ? "That slot was just taken. Pick another available frame."
-              : "Could not reserve slot",
+            "Open the secure payment link from your approval email to continue. Payment links are single-use and expire after 48 hours.",
         },
-        { status: 409 }
+        { status: 403 }
+      );
+    }
+
+    if (
+      !["approved_awaiting_payment", "checkout_pending"].includes(
+        row.application_status
+      )
+    ) {
+      if (row.application_status === "approved_payment_expired") {
+        return NextResponse.json(
+          {
+            error:
+              "Your payment window expired. Contact us or submit a new request so we can reapprove.",
+          },
+          { status: 410 }
+        );
+      }
+      if (row.application_status === "active") {
+        return NextResponse.json(
+          { error: "This sponsorship is already active." },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json(
+        {
+          error:
+            "Checkout is only available after your sponsorship is approved. Submit a request first — no payment is required to apply.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      row.payment_deadline &&
+      Date.parse(String(row.payment_deadline)) <= Date.now()
+    ) {
+      await expireUnpaidApprovals();
+      return NextResponse.json(
+        { error: "Payment deadline passed. The slot hold was released." },
+        { status: 410 }
+      );
+    }
+
+    // Slot must still be reserved for this application
+    if (row.slot_id) {
+      const { data: slot } = await db
+        .from("sponsor_slots")
+        .select("*")
+        .eq("id", row.slot_id)
+        .maybeSingle();
+      if (!slot || slot.current_application_id !== applicationId) {
+        return NextResponse.json(
+          {
+            error:
+              "This slot is no longer reserved for your application. Ask an admin to reapprove or submit a new request.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    if (accessToken) {
+      setSponsorAccessCookie(applicationId, accessToken);
+    }
+
+    const email = row.contact_email || session?.user?.email;
+    if (!email) {
+      return NextResponse.json({ error: "Missing email" }, { status: 400 });
+    }
+
+    const snapshot = (row.approved_pricing_snapshot || {}) as {
+      currency?: string;
+      intro_amount_minor?: number;
+      recurring_amount_minor?: number;
+      dodo_product_id?: string;
+    };
+    if (snapshot.dodo_product_id && snapshot.dodo_product_id !== productId) {
+      return NextResponse.json(
+        { error: "Approved product configuration mismatch — contact support." },
+        { status: 500 }
       );
     }
 
@@ -135,11 +226,7 @@ export async function POST(req: Request) {
       process.env.NEXT_PUBLIC_SITE_URL ||
       process.env.NEXT_PUBLIC_APP_URL ||
       "http://localhost:3000";
-    const returnUrl = `${site}/advertise?checkout=success&application=${applicationId}`;
-    const email = row.contact_email || session?.user?.email;
-    if (!email) {
-      return NextResponse.json({ error: "Missing email" }, { status: 400 });
-    }
+    const returnUrl = `${site}/advertise/status?checkout=success&application=${applicationId}`;
 
     const client = getDodoClient();
     const discount = getSponsorLaunchDiscountCode();
@@ -157,7 +244,7 @@ export async function POST(req: Request) {
         kind: "sponsorship",
         product_kind: "sponsorship",
         sponsor_application_id: applicationId,
-        slot_number: String(slotNumber),
+        slot_number: String(row.slot_number),
         ...(session?.user?.id ? { supabase_user_id: session.user.id } : {}),
         ...(discount ? { launch_discount_code: discount } : {}),
       },
@@ -171,17 +258,12 @@ export async function POST(req: Request) {
         >[0]
       )) as { checkout_url?: string; session_id?: string };
     } catch (e) {
-      await db
-        .from("sponsor_slots")
-        .update({
-          status: "available",
-          current_application_id: null,
-          held_until: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("current_application_id", applicationId)
-        .eq("status", "held");
-      await transitionApplication(applicationId, "draft");
+      // Restore awaiting-payment so advertiser can retry within deadline
+      try {
+        await transitionApplication(applicationId, "approved_awaiting_payment");
+      } catch {
+        /* ignore */
+      }
       throw e;
     }
 
@@ -197,6 +279,8 @@ export async function POST(req: Request) {
           dodo_checkout_session_id: checkout.session_id || null,
           dodo_product_id: productId,
           current_status: "checkout_pending",
+          currency: row.currency,
+          amount_minor: row.recurring_amount_minor,
           updated_at: new Date().toISOString(),
         })
         .eq("id", existingSub.id);
@@ -206,13 +290,15 @@ export async function POST(req: Request) {
         dodo_checkout_session_id: checkout.session_id || null,
         dodo_product_id: productId,
         current_status: "checkout_pending",
+        currency: row.currency,
+        amount_minor: row.recurring_amount_minor,
       });
     }
 
     return NextResponse.json({
       checkout_url: checkout.checkout_url,
       session_id: checkout.session_id,
-      held_until: reserved.held_until,
+      payment_deadline: row.payment_deadline,
     });
   } catch (error) {
     return NextResponse.json(

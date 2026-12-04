@@ -29,6 +29,58 @@ export async function releaseExpiredHolds() {
   return Number(data || 0);
 }
 
+/** Expire unpaid post-approval holds (DB-time). Safe to call often. */
+export async function expireUnpaidApprovals(options?: {
+  notify?: boolean;
+}) {
+  const db = serviceDb();
+  let due: Array<{
+    id: string;
+    contact_email: string;
+    brand_name: string;
+    slot_number: number;
+  }> = [];
+  if (options?.notify) {
+    const { data } = await db
+      .from("sponsor_applications")
+      .select("id,contact_email,brand_name,slot_number")
+      .in("application_status", ["approved_awaiting_payment", "checkout_pending"])
+      .not("payment_deadline", "is", null)
+      .lte("payment_deadline", new Date().toISOString());
+    due = data || [];
+  }
+
+  const { data, error } = await db.rpc("sponsor_expire_unpaid_approvals");
+  if (error) {
+    console.warn("sponsor_expire_unpaid_approvals", error.message);
+    return 0;
+  }
+
+  if (options?.notify && due.length) {
+    const { sendSponsorMail } = await import("@/lib/sponsors/mail");
+    for (const app of due) {
+      try {
+        await sendSponsorMail({
+          to: app.contact_email,
+          subject: "Fayframe sponsorship — payment window expired",
+          text: [
+            `The 48-hour payment window for “${app.brand_name}” (slot ${String(app.slot_number).padStart(2, "0")}) has ended.`,
+            "",
+            "The slot hold was released and your payment link is no longer valid.",
+            "You may submit a fresh request, or ask us to reapprove if the frame is still available.",
+            "",
+            "No payment was taken for this expired approval.",
+          ].join("\n"),
+        });
+      } catch (e) {
+        console.error("expire unpaid notify failed", e);
+      }
+    }
+  }
+
+  return Number(data || 0);
+}
+
 /** Effective public status — expired holds are available immediately (DB-time). */
 export function effectiveSlotStatus(input: {
   status: string;
@@ -78,6 +130,7 @@ export async function listSlotsPublic(
 ): Promise<SponsorSlotPublic[]> {
   // Best-effort durable release; picker also treats expired holds as available
   await releaseExpiredHolds();
+  await expireUnpaidApprovals();
   const db = serviceDb();
   const pricing = resolveSponsorPricing(country);
   const priceLabel = `${pricing.introDisplay} first month`;

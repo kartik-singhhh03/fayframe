@@ -49,8 +49,16 @@ export function isSponsorProductId(productId: string | null | undefined) {
 }
 
 export const SLOT_COUNT = 12;
+/** Legacy short hold during checkout session (minutes). */
 export const SLOT_HOLD_MINUTES = 10;
+/** After admin approval, advertiser has this many hours to pay. */
+export const APPROVAL_PAYMENT_DEADLINE_HOURS = 48;
 export const BRAND_NAME_MAX = 16;
 export const TAGLINE_MAX = 25;
 export const NOTES_MAX = 500;
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+export function getSponsorContactEmail(): string | null {
+  const v = (process.env.SPONSOR_CONTACT_EMAIL || "").trim();
+  return v || null;
+}

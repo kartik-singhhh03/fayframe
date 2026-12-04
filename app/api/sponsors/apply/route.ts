@@ -5,13 +5,14 @@ import { createServiceSupabase } from "@/lib/billing/entitlements";
 import type { BillingCountry } from "@/lib/billing/plans";
 import { rateLimit } from "@/lib/billing/rate-limit";
 import {
+  buildAdminReviewUrl,
+  buildGuestExchangeUrl,
   generateSponsorAccessToken,
   hashSponsorAccessToken,
   setSponsorAccessCookie,
   sponsorTokenExpiryIso,
-  buildGuestExchangeUrl,
 } from "@/lib/sponsors/access-token";
-import { sendSponsorMail } from "@/lib/sponsors/mail";
+import { adminNotifyEmails, sendSponsorMail } from "@/lib/sponsors/mail";
 import { resolveSponsorPricing } from "@/lib/sponsors/pricing";
 import {
   validateBrandName,
@@ -22,7 +23,12 @@ import {
 } from "@/lib/sponsors/validation";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
+/**
+ * Review-first apply: save request as pending_review.
+ * No Dodo checkout, no slot exclusive hold, no charge.
+ */
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -31,7 +37,6 @@ export async function POST(req: Request) {
       data: { session },
     } = await supabase.auth.getSession();
 
-    // Guests can apply — sign-in is optional (status via hashed access token + cookie).
     const email = String(body.email || session?.user?.email || "");
     const rateKey =
       session?.user?.id ||
@@ -81,13 +86,15 @@ export async function POST(req: Request) {
     const tokenHash = hashSponsorAccessToken(rawToken);
     const expiresAt = sponsorTokenExpiryIso();
     const db = createServiceSupabase();
+    const contact = email.trim().toLowerCase();
+    const brand = brandName.trim();
 
     const { data: app, error } = await db
       .from("sponsor_applications")
       .insert({
         user_id: session?.user?.id || null,
-        contact_email: email.trim().toLowerCase(),
-        brand_name: brandName.trim(),
+        contact_email: contact,
+        brand_name: brand,
         tagline: tagline.trim(),
         destination_url: destinationUrl.trim(),
         logo_private_path: logoPrivatePath,
@@ -96,14 +103,15 @@ export async function POST(req: Request) {
         currency: pricing.currency,
         recurring_amount_minor: pricing.recurringMinor,
         intro_amount_minor: pricing.introMinor,
-        application_status: "draft",
+        application_status: "pending_review",
+        submission_channel: "online",
         terms_accepted_at: now,
         rights_accepted_at: now,
         claims_accepted_at: now,
         access_token_hash: tokenHash,
         access_token_expires_at: expiresAt,
       })
-      .select("id")
+      .select("id,created_at")
       .single();
 
     if (error || !app) {
@@ -118,17 +126,87 @@ export async function POST(req: Request) {
     }
 
     setSponsorAccessCookie(app.id, rawToken);
-
     const statusUrl = buildGuestExchangeUrl(app.id, rawToken);
-    await sendSponsorMail({
-      to: email.trim().toLowerCase(),
-      subject: "Fayframe sponsorship — save your status link",
-      text: `Your sponsorship draft for “${brandName.trim()}” was created.\n\nOpen this link on a private device to check status (do not forward publicly):\n${statusUrl}\n\nComplete payment from /advertise if you have not already.`,
-    });
+    const reviewUrl = buildAdminReviewUrl(app.id);
+
+    // Advertiser confirmation — never block persistence on mail failure
+    try {
+      await sendSponsorMail({
+        to: contact,
+        subject: "We received your Fayframe sponsorship request",
+        text: [
+          "Thanks for your interest in sponsoring Fayframe.",
+          "",
+          "Your application has been submitted successfully.",
+          "",
+          `Brand: ${brand}`,
+          `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
+          "Status: Pending review",
+          "",
+          "Our team will review the information and contact you by email.",
+          "No payment has been taken.",
+          "",
+          "If changes are needed, we'll email you with instructions.",
+          "",
+          `Check status (private link — do not forward publicly):`,
+          statusUrl,
+        ].join("\n"),
+      });
+    } catch (e) {
+      console.error("sponsor apply advertiser mail failed", e);
+    }
+
+    // Admin notification
+    const admins = adminNotifyEmails();
+    if (admins.length) {
+      let logoPreviewNote =
+        "Logo stored privately (open admin dashboard to review).";
+      try {
+        const { data: signed } = await db.storage
+          .from(
+            process.env.SPONSOR_STORAGE_BUCKET_PRIVATE || "sponsor-logos-private"
+          )
+          .createSignedUrl(logoPrivatePath, 60 * 60);
+        if (signed?.signedUrl) {
+          logoPreviewNote = `Short-lived logo preview (expires ~1h):\n${signed.signedUrl}`;
+        }
+      } catch {
+        /* keep fallback note */
+      }
+
+      try {
+        await sendSponsorMail({
+          to: admins,
+          subject: `New Fayframe sponsorship request — ${brand}`,
+          text: [
+            `Brand name: ${brand}`,
+            `Tagline: ${tagline.trim()}`,
+            `Destination URL: ${destinationUrl.trim()}`,
+            `Selected slot: ${String(slotNumber).padStart(2, "0")}`,
+            `Advertiser email: ${contact}`,
+            `Additional notes: ${notes.trim() || "(none)"}`,
+            `Requested currency: ${pricing.currency}`,
+            `First-month price: ${pricing.introDisplay}`,
+            `Recurring monthly: ${pricing.recurringDisplay}`,
+            `Submitted: ${app.created_at || now}`,
+            `Channel: online`,
+            "",
+            logoPreviewNote,
+            "",
+            "Review sponsorship application:",
+            reviewUrl,
+          ].join("\n"),
+        });
+      } catch (e) {
+        console.error("sponsor apply admin mail failed", e);
+      }
+    }
 
     return NextResponse.json({
       applicationId: app.id,
       accessToken: rawToken,
+      status: "pending_review",
+      statusUrl,
     });
   } catch (error) {
     return NextResponse.json(

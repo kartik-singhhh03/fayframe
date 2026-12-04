@@ -1,5 +1,5 @@
 /**
- * Unit tests for sponsorship validation & pricing (no Dodo network calls).
+ * Unit tests for sponsorship validation & review-first transitions (no Dodo network).
  * Run: node scripts/test-sponsorship.mjs
  */
 
@@ -15,7 +15,6 @@ function assert(cond, msg) {
   }
 }
 
-// --- mirrored validation helpers ---
 function validateDestinationUrl(raw) {
   const value = raw.trim();
   if (!value) return "Destination URL is required";
@@ -37,13 +36,52 @@ function canTransition(from, to, table) {
   return table[from]?.includes(to) ?? false;
 }
 
+/** Mirrors lib/sponsors/types.ts review-first transitions */
 const TRANSITIONS = {
-  draft: ["held", "cancelled"],
-  held: ["checkout_pending", "cancelled", "draft"],
-  pending_review: ["active", "rejected_refund_pending", "slot_conflict_refund", "cancelled"],
+  draft: ["pending_review", "held", "cancelled"],
+  held: [
+    "checkout_pending",
+    "cancelled",
+    "draft",
+    "slot_conflict_refund",
+    "pending_review",
+    "approved_awaiting_payment",
+  ],
+  checkout_pending: [
+    "payment_pending",
+    "pending_review",
+    "cancelled",
+    "held",
+    "slot_conflict_refund",
+    "active",
+    "approved_awaiting_payment",
+    "approved_payment_expired",
+  ],
+  pending_review: [
+    "approved_awaiting_payment",
+    "changes_requested",
+    "rejected",
+    "rejected_refund_pending",
+    "slot_conflict_refund",
+    "cancelled",
+    "active",
+  ],
+  changes_requested: ["pending_review", "rejected", "cancelled"],
+  approved_awaiting_payment: [
+    "checkout_pending",
+    "active",
+    "approved_payment_expired",
+    "cancelled",
+    "slot_conflict_refund",
+  ],
+  approved_payment_expired: [
+    "pending_review",
+    "cancelled",
+    "approved_awaiting_payment",
+  ],
   active: ["paused", "cancel_at_period_end", "expired", "payment_failed", "cancelled"],
   paused: ["active", "cancel_at_period_end", "expired", "cancelled"],
-  rejected_refund_pending: ["rejected_refunded", "cancelled"],
+  rejected: [],
 };
 
 const SPONSOR_PRICING = {
@@ -51,7 +89,7 @@ const SPONSOR_PRICING = {
   inr: { intro: 199, recurring: 299 },
 };
 
-console.log("sponsorship tests\n");
+console.log("sponsorship tests (review-first)\n");
 
 assert(validateDestinationUrl("https://example.com") === null, "https ok");
 assert(validateDestinationUrl("http://example.com") !== null, "http rejected");
@@ -59,9 +97,34 @@ assert(validateDestinationUrl("javascript:alert(1)") !== null, "javascript rejec
 assert(validateDestinationUrl("https://localhost/x") !== null, "localhost rejected");
 assert(validateDestinationUrl("") !== null, "empty rejected");
 
-assert(canTransition("draft", "held", TRANSITIONS), "draft→held");
+assert(canTransition("draft", "pending_review", TRANSITIONS), "draft→pending_review");
 assert(!canTransition("draft", "active", TRANSITIONS), "draft↛active");
-assert(canTransition("pending_review", "active", TRANSITIONS), "review→active");
+assert(
+  canTransition("pending_review", "approved_awaiting_payment", TRANSITIONS),
+  "review→approved_awaiting_payment"
+);
+assert(
+  !canTransition("pending_review", "checkout_pending", TRANSITIONS),
+  "review↛checkout without approval"
+);
+assert(
+  canTransition("approved_awaiting_payment", "checkout_pending", TRANSITIONS),
+  "approved→checkout"
+);
+assert(
+  canTransition("approved_awaiting_payment", "active", TRANSITIONS),
+  "approved→active via webhook"
+);
+assert(
+  canTransition("changes_requested", "pending_review", TRANSITIONS),
+  "changes→pending after resubmit"
+);
+assert(canTransition("pending_review", "rejected", TRANSITIONS), "review→rejected");
+assert(!canTransition("rejected", "active", TRANSITIONS), "rejected↛active");
+assert(
+  canTransition("approved_awaiting_payment", "approved_payment_expired", TRANSITIONS),
+  "approved→expired unpaid"
+);
 assert(!canTransition("active", "draft", TRANSITIONS), "active↛draft");
 
 assert(SPONSOR_PRICING.usd.intro === 3.99, "USD intro 3.99");
@@ -69,13 +132,11 @@ assert(SPONSOR_PRICING.usd.recurring === 5.99, "USD recurring 5.99");
 assert(SPONSOR_PRICING.inr.intro === 199, "INR intro 199");
 assert(SPONSOR_PRICING.inr.recurring === 299, "INR recurring 299");
 
-// Pro vs sponsor product kind must stay distinct in metadata
 const proMeta = { plan_key: "pro_monthly" };
 const sponsorMeta = { kind: "sponsorship", sponsor_application_id: "x" };
 assert(proMeta.plan_key !== "sponsorship", "pro plan key distinct");
 assert(sponsorMeta.kind === "sponsorship", "sponsor kind set");
 
-// Token hashing (mirrors lib/sponsors/access-token.ts)
 function hashToken(token) {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -96,7 +157,6 @@ assert(!tokensEqual("wrong", h), "wrong token rejected");
 assert(!tokensEqual(raw, hashToken("other")), "other hash rejected");
 assert(h !== raw, "hash is not plaintext");
 
-// Cookie encode/decode
 function encode(id, token) {
   return `${id}.${token}`;
 }
@@ -111,11 +171,9 @@ assert(parsed?.applicationId === "app-1", "cookie app id");
 assert(parsed?.token === raw, "cookie token");
 assert(decode("bad") === null, "bad cookie rejected");
 
-// Draft cannot jump to active without review (marketplace safety)
-assert(!canTransition("checkout_pending", "active", {
-  ...TRANSITIONS,
-  checkout_pending: ["payment_pending", "pending_review", "cancelled", "held"],
-}), "checkout_pending↛active without review path");
+// Payment link must be application-scoped (same encoding as access tokens)
+const payBundle = encode("app-pay", raw);
+assert(decode(payBundle)?.applicationId === "app-pay", "payment link scoped");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

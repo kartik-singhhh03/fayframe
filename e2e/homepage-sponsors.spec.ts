@@ -41,8 +41,11 @@ test("advertise page has no sign-in gate and shows preview", async ({ page }) =>
     page.getByText(/Sign in to apply for a sponsorship/i)
   ).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /Continue to payment/i })
+    page.getByRole("button", { name: /Submit sponsorship request/i })
   ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText(/No payment is required to submit/i)
+  ).toBeVisible();
   await expect(page.getByText(/Pick a frame/i).first()).toBeVisible();
   await expect(page.getByText(/On a computer/i).first()).toBeVisible();
 

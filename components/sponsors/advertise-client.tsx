@@ -9,7 +9,11 @@ import { SPONSOR_PRICING } from "@/lib/sponsors/pricing";
 import type { SponsorSlotPublic } from "@/lib/sponsors/types";
 import { cn } from "@/lib/utils";
 
-export default function AdvertiseClient() {
+type Props = {
+  sponsorContactEmail?: string | null;
+};
+
+export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
   const params = useSearchParams();
   const initialFrame = Number(params.get("frame") || 0);
 
@@ -30,9 +34,27 @@ export default function AdvertiseClient() {
   const [acceptClaims, setAcceptClaims] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
 
   const pricing = country === "IN" ? SPONSOR_PRICING.inr : SPONSOR_PRICING.usd;
+
+  const mailtoHref = useMemo(() => {
+    if (!sponsorContactEmail) return null;
+    const subject = encodeURIComponent("Fayframe Sponsorship Request");
+    const body = encodeURIComponent(
+      [
+        "Brand name:",
+        "Tagline:",
+        "Website:",
+        "Preferred slot:",
+        "Contact email:",
+        "Additional information:",
+        "",
+        "(Please attach your brand logo.)",
+      ].join("\n")
+    );
+    return `mailto:${sponsorContactEmail}?subject=${subject}&body=${body}`;
+  }, [sponsorContactEmail]);
 
   useEffect(() => {
     fetch("/api/geo")
@@ -83,7 +105,6 @@ export default function AdvertiseClient() {
   const submit = async () => {
     setBusy(true);
     setError("");
-    setMessage("");
     try {
       const applyRes = await fetch("/api/sponsors/apply", {
         method: "POST",
@@ -104,30 +125,55 @@ export default function AdvertiseClient() {
       });
       const applyData = await applyRes.json();
       if (!applyRes.ok) throw new Error(applyData.error || "Apply failed");
-
-      // Server sets HttpOnly cookie; body token is for this checkout only (not persisted in localStorage).
-      const checkoutRes = await fetch("/api/sponsors/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          applicationId: applyData.applicationId,
-          accessToken: applyData.accessToken,
-          slotNumber,
-        }),
-      });
-      const checkoutData = await checkoutRes.json();
-      if (!checkoutRes.ok) throw new Error(checkoutData.error || "Checkout failed");
-      if (checkoutData.checkout_url) {
-        window.location.href = checkoutData.checkout_url;
-        return;
-      }
-      setMessage("Checkout session created — configure Dodo product IDs if URL missing.");
+      setSubmittedId(applyData.applicationId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
     }
   };
+
+  if (submittedId) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-border bg-surface p-8 text-center">
+        <p className="ff-kicker">Request received</p>
+        <h2 className="mt-2 text-2xl font-semibold text-forest">
+          Thanks — your sponsorship request is in review
+        </h2>
+        <p className="mt-3 text-sm text-muted-foreground">
+          No payment has been taken. We emailed a confirmation to{" "}
+          <strong className="text-foreground">{email}</strong>. If we approve
+          your placement, you will receive a secure payment link by email.
+        </p>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Reference: {submittedId}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button asChild className="min-h-11">
+            <Link href="/advertise/status">Check application status</Link>
+          </Button>
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => {
+              setSubmittedId(null);
+              setBrandName("");
+              setTagline("");
+              setDestinationUrl("");
+              setNotes("");
+              setLogoPath("");
+              setLogoPreview("");
+              setAcceptTerms(false);
+              setAcceptRights(false);
+              setAcceptClaims(false);
+            }}
+          >
+            Submit another request
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-10">
@@ -140,13 +186,16 @@ export default function AdvertiseClient() {
             <li>✓ Inclusion in rotating tool-page sponsor areas</li>
             <li>✓ Basic impression and click reporting</li>
             <li>✓ Monthly subscription — cancel anytime</li>
-            <li>✓ Manual review; full initial refund if rejected</li>
+            <li>✓ Free to submit — pay only after approval</li>
           </ul>
           <p className="mt-4 text-xs text-muted-foreground">
             Audience reach, impressions, clicks, and conversions are{" "}
             <strong className="text-foreground">not guaranteed</strong>.
           </p>
           <p className="mt-3 text-sm font-medium text-forest">{pricing.copy}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Payment is requested only after approval.
+          </p>
         </div>
         <div className="rounded-2xl border border-border bg-surface p-5">
           <h2 className="text-lg font-semibold text-forest">What we accept</h2>
@@ -192,12 +241,16 @@ export default function AdvertiseClient() {
         <h2 className="text-xl font-semibold text-forest">Pick a frame</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Twelve homepage frames. Left-to-right, two rows of six on wide screens.
-          Held slots expire in 10 minutes if checkout is abandoned.
+          Multiple brands may request the same open frame — we approve one, then
+          that advertiser pays to go live.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
           {slots.map((slot) => {
-            const selectable = slot.status === "available";
-            return selectable ? (
+            const selectable =
+              slot.status === "available" || slot.status === "held";
+            // Held = temporary payment window for another approved brand; still show as busy
+            const canSelect = slot.status === "available";
+            return canSelect ? (
               <SponsorEmptySlot
                 key={slot.slotNumber}
                 slotNumber={slot.slotNumber}
@@ -212,7 +265,8 @@ export default function AdvertiseClient() {
                   "relative flex min-h-[9.5rem] flex-col items-center justify-center rounded-xl border px-2 text-center",
                   slot.active
                     ? "border-border bg-white"
-                    : "border-border bg-surface opacity-60"
+                    : "border-border bg-surface opacity-60",
+                  selectable && !canSelect ? "cursor-not-allowed" : ""
                 )}
               >
                 <span className="absolute left-2 top-2 text-[10px] font-semibold">
@@ -231,7 +285,9 @@ export default function AdvertiseClient() {
                   </>
                 ) : (
                   <p className="text-xs uppercase tracking-wider text-muted-foreground">
-                    {slot.status.replace(/_/g, " ")}
+                    {slot.status === "held"
+                      ? "Reserved · payment pending"
+                      : slot.status.replace(/_/g, " ")}
                   </p>
                 )}
               </div>
@@ -241,13 +297,36 @@ export default function AdvertiseClient() {
         {selected && (
           <p className="mt-2 text-sm text-muted-foreground">
             Selected frame {String(slotNumber).padStart(2, "0")} · {selected.priceLabel}
+            {" · "}
+            Payment is requested only after approval.
           </p>
         )}
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold text-forest">Your frame</h2>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-xl font-semibold text-forest">Submit online</h2>
+            {mailtoHref ? (
+              <a
+                href={mailtoHref}
+                className="text-sm text-forest underline underline-offset-2"
+              >
+                Prefer email?
+              </a>
+            ) : (
+              <p className="max-w-xs text-right text-xs text-muted-foreground">
+                Prefer email? Set{" "}
+                <code className="rounded bg-surface px-1">SPONSOR_CONTACT_EMAIL</code>{" "}
+                to enable a mailto request template.
+              </p>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Submit your brand for review. You&apos;ll receive a payment link by
+            email if your placement is approved. No payment is required to submit
+            a request.
+          </p>
           <label className="grid gap-1.5 text-sm">
             <span className="flex justify-between text-muted-foreground">
               Brand name
@@ -368,26 +447,19 @@ export default function AdvertiseClient() {
               {error}
             </p>
           )}
-          {message && (
-            <p className="rounded-lg border border-border bg-surface-sage px-3 py-2 text-sm">
-              {message}
-            </p>
-          )}
 
           <Button
             className="min-h-12 w-full"
             disabled={busy}
             onClick={submit}
           >
-            {busy
-              ? "Working…"
-              : `Continue to payment · ${pricing.introDisplay} first month, then ${pricing.recurringDisplay}/month`}
+            {busy ? "Submitting…" : "Submit sponsorship request"}
           </Button>
           <p className="text-xs text-muted-foreground">
-            No account required to apply — enter your details and pay. We email
-            status updates to the address above. 10-minute slot hold during
-            payment. Full refund if not approved. Payments by Dodo Payments
-            (merchant of record). Sponsorship does not include Fayframe Pro.
+            Submit your request for free. Pay only after your sponsorship is
+            approved. Pricing shown above ({pricing.introDisplay} first month,
+            then {pricing.recurringDisplay}/month) is charged via Dodo Payments
+            only after approval. Sponsorship does not include Fayframe Pro.
           </p>
         </section>
 

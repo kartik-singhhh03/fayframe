@@ -19,7 +19,7 @@ export const PUBLIC_ROUTES: {
     path: "/",
     title: "Fayframe — Text Behind Image & Free Background Remover",
     description:
-      "Create stunning text-behind-subject designs and remove image backgrounds online. On-device segmentation, transparent PNG/WebP export, and a phone-friendly studio.",
+      "Put bold text behind anyone and wipe backgrounds clean — free online. On-device cutouts, editable typography, transparent PNG/WebP export.",
     updated: "2026-12-04",
   },
   {

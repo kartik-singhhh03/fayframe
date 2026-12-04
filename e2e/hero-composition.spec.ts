@@ -11,12 +11,12 @@ test.beforeAll(() => {
 test("hero shows layered TEXT BEHIND IMAGE behind cutout", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.locator("h1")).toContainText(/Create stunning images/i, {
+  await expect(page.locator("h1")).toContainText(/Put bold text behind anyone/i, {
     timeout: 30_000,
   });
   await expect(page.locator(".ff-hero-display-type")).toBeVisible();
   await expect(page.locator(".ff-hero-display-type")).toContainText(
-    /Create stunning/i
+    /Behind/i
   );
   await expect(page.getByText(/asset note|No browser ML/i)).toHaveCount(0);
   await expect(page.locator(".ff-hero-subject-img")).toBeVisible();
