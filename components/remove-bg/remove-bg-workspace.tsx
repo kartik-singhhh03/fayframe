@@ -28,6 +28,7 @@ import {
   segmentSubject,
   validateImageFile,
 } from "@/lib/editor/segmentation";
+import { createManagedObjectUrl } from "@/lib/editor/image-source";
 import {
   formatProgressLine,
   mapSegmentationProgress,
@@ -190,6 +191,7 @@ export default function RemoveBgWorkspace({
       });
       try {
         const blob = await segmentSubject({
+          // Registry-backed blob URLs rehydrate without a second network/decode race.
           source: sourceUrl,
           signal: ac.signal,
           onProgress: (p) => {
@@ -209,7 +211,7 @@ export default function RemoveBgWorkspace({
           percent: Math.max(progressViewRef.current?.percent ?? 90, 92),
           indeterminate: false,
         });
-        const url = URL.createObjectURL(blob);
+        const url = createManagedObjectUrl(blob);
         if (opId !== opIdRef.current) {
           revokeObjectUrl(url);
           return;
@@ -278,7 +280,7 @@ export default function RemoveBgWorkspace({
       image_size_bucket: imageSizeBucket(file.size),
     });
     resetAll();
-    const url = URL.createObjectURL(file);
+    const url = createManagedObjectUrl(file);
     setOriginalUrl(url);
     await runSegment(url);
   };
@@ -298,8 +300,8 @@ export default function RemoveBgWorkspace({
         ]);
         if (!cutRes.ok) throw new Error("Sample cutout failed to load");
         const cutBlob = await cutRes.blob();
-        const url = URL.createObjectURL(srcFile);
-        const cutUrl = URL.createObjectURL(cutBlob);
+        const url = createManagedObjectUrl(srcFile);
+        const cutUrl = createManagedObjectUrl(cutBlob);
         setOriginalUrl(url);
         setCutoutUrl(cutUrl);
         setProgress("Done");
@@ -991,8 +993,20 @@ export default function RemoveBgWorkspace({
                 track(AnalyticsEvents.mask_refinement_completed, {
                   tool_name: "remove_background",
                 });
-                setRefinedUrl(dataUrl);
-                setMaskOpen(false);
+                void (async () => {
+                  try {
+                    const res = await fetch(dataUrl);
+                    const blob = await res.blob();
+                    const url = createManagedObjectUrl(blob);
+                    setRefinedUrl((prev) => {
+                      revokeObjectUrl(prev);
+                      return url;
+                    });
+                  } catch {
+                    setRefinedUrl(dataUrl);
+                  }
+                  setMaskOpen(false);
+                })();
               }}
             />
           )}

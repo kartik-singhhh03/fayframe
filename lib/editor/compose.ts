@@ -1,6 +1,11 @@
 import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 import { buildCanvasFont, ensureFontsLoaded } from "./font-loader";
+import {
+  createManagedObjectUrl,
+  loadDrawable,
+  type LoadedDrawable,
+} from "./image-source";
 
 export interface ComposeOptions {
   canvas: HTMLCanvasElement;
@@ -21,42 +26,52 @@ export interface ComposeOptions {
 }
 
 /**
- * Load an image for canvas composition.
- * Do NOT set crossOrigin on blob:/data: URLs — Android Chrome often fails
- * those loads, which previously surfaced as a generic "Export failed".
+ * Compatibility loader returning HTMLImageElement.
+ * Prefer {@link loadDrawable} for new compose/export paths.
  */
-export function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    if (!src) {
-      reject(new Error("Missing image source for export."));
-      return;
+export async function loadImage(src: string): Promise<HTMLImageElement> {
+  const loaded = await loadDrawable(src);
+  try {
+    if (loaded.source instanceof HTMLImageElement) {
+      // Pixels are decoded; closing may revoke a temp object URL safely.
+      const img = loaded.source;
+      return img;
     }
-    const img = new window.Image();
-    const isLocal =
-      src.startsWith("blob:") ||
-      src.startsWith("data:") ||
-      src.startsWith("/");
-    if (!isLocal) {
-      img.crossOrigin = "anonymous";
-    }
-    img.onload = () => {
-      if (!(img.naturalWidth || img.width)) {
-        reject(new Error("Image decoded with zero size."));
-        return;
-      }
-      resolve(img);
-    };
-    img.onerror = () => {
-      reject(
-        new Error(
-          isLocal
-            ? "Could not read the project image. Re-upload the photo and try again."
-            : "Could not load image (network or CORS). Try re-uploading."
-        )
+    const canvas = document.createElement("canvas");
+    canvas.width = loaded.width;
+    canvas.height = loaded.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D unavailable on this device.");
+    ctx.drawImage(loaded.source, 0, 0);
+    const blob = await new Promise<Blob | null>((res) =>
+      canvas.toBlob((b) => res(b), "image/png")
+    );
+    if (!blob || blob.size < 32) {
+      throw new Error(
+        "Could not read the project image. Re-upload the photo and try again."
       );
-    };
-    img.src = src;
-  });
+    }
+    const url = URL.createObjectURL(blob);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.onload = () => resolve(el);
+      el.onerror = () =>
+        reject(
+          new Error(
+            "Could not read the project image. Re-upload the photo and try again."
+          )
+        );
+      el.src = url;
+    });
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* ignore */
+    }
+    return img;
+  } finally {
+    loaded.close();
+  }
 }
 
 function clampCrop(v: number) {
@@ -317,51 +332,32 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
     { weight: 700, sizePx: 72 }
   );
 
-  const bgImg = await loadImage(backgroundSrc);
-  const srcW = bgImg.naturalWidth || bgImg.width;
-  const srcH = bgImg.naturalHeight || bgImg.height;
+  let bg: LoadedDrawable | null = null;
+  let fg: LoadedDrawable | null = null;
+  try {
+    bg = await loadDrawable(backgroundSrc);
+    const srcW = bg.width;
+    const srcH = bg.height;
 
-  const cL = clampCrop(viewport.cropLeft || 0);
-  const cR = clampCrop(viewport.cropRight || 0);
-  const cT = clampCrop(viewport.cropTop || 0);
-  const cB = clampCrop(viewport.cropBottom || 0);
+    const cL = clampCrop(viewport.cropLeft || 0);
+    const cR = clampCrop(viewport.cropRight || 0);
+    const cT = clampCrop(viewport.cropTop || 0);
+    const cB = clampCrop(viewport.cropBottom || 0);
 
-  const cropX = srcW * cL;
-  const cropY = srcH * cT;
-  const cropW = Math.max(1, srcW * (1 - cL - cR));
-  const cropH = Math.max(1, srcH * (1 - cT - cB));
+    const cropX = srcW * cL;
+    const cropY = srcH * cT;
+    const cropW = Math.max(1, srcW * (1 - cL - cR));
+    const cropH = Math.max(1, srcH * (1 - cT - cB));
 
-  canvas.width = Math.round(cropW);
-  canvas.height = Math.round(cropH);
+    canvas.width = Math.round(cropW);
+    canvas.height = Math.round(cropH);
 
-  ctx.save();
-  ctx.filter = cssFilter(viewport);
-  applyViewportTransform(ctx, canvas.width, canvas.height, viewport);
-
-  ctx.drawImage(
-    bgImg,
-    cropX,
-    cropY,
-    cropW,
-    cropH,
-    0,
-    0,
-    canvas.width,
-    canvas.height
-  );
-
-  ctx.filter = "none";
-  drawTextSets(ctx, canvas, textSets, "behind");
-
-  if (drawMidground) {
-    drawMidground(ctx, canvas.width, canvas.height);
-  }
-
-  if (foregroundSrc) {
-    const fg = await loadImage(foregroundSrc);
+    ctx.save();
     ctx.filter = cssFilter(viewport);
+    applyViewportTransform(ctx, canvas.width, canvas.height, viewport);
+
     ctx.drawImage(
-      fg,
+      bg.source,
       cropX,
       cropY,
       cropW,
@@ -371,34 +367,60 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
       canvas.width,
       canvas.height
     );
+
     ctx.filter = "none";
-  }
+    drawTextSets(ctx, canvas, textSets, "behind");
 
-  drawTextSets(ctx, canvas, textSets, "front");
-
-  if (drawOverlay) {
-    drawOverlay(ctx, canvas.width, canvas.height);
-  }
-
-  ctx.restore();
-
-  // Prefer blob over giant data URLs on mobile (memory).
-  try {
-    const blob = await new Promise<Blob | null>((res) =>
-      canvas.toBlob((b) => res(b), "image/png")
-    );
-    if (blob && blob.size > 0) {
-      return URL.createObjectURL(blob);
+    if (drawMidground) {
+      drawMidground(ctx, canvas.width, canvas.height);
     }
-  } catch {
-    /* fall through to data URL */
-  }
-  try {
-    return canvas.toDataURL("image/png");
-  } catch {
-    throw new Error(
-      "Could not encode the composition. Try a smaller export size or close other apps and retry."
-    );
+
+    if (foregroundSrc) {
+      fg = await loadDrawable(foregroundSrc);
+      ctx.filter = cssFilter(viewport);
+      ctx.drawImage(
+        fg.source,
+        cropX,
+        cropY,
+        cropW,
+        cropH,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+      ctx.filter = "none";
+    }
+
+    drawTextSets(ctx, canvas, textSets, "front");
+
+    if (drawOverlay) {
+      drawOverlay(ctx, canvas.width, canvas.height);
+    }
+
+    ctx.restore();
+
+    // Prefer blob over giant data URLs on mobile (memory).
+    try {
+      const blob = await new Promise<Blob | null>((res) =>
+        canvas.toBlob((b) => res(b), "image/png")
+      );
+      if (blob && blob.size > 0) {
+        return createManagedObjectUrl(blob);
+      }
+    } catch {
+      /* fall through to data URL */
+    }
+    try {
+      return canvas.toDataURL("image/png");
+    } catch {
+      throw new Error(
+        "Could not encode the composition. Try a smaller export size or close other apps and retry."
+      );
+    }
+  } finally {
+    bg?.close();
+    fg?.close();
   }
 }
 

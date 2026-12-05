@@ -1,3 +1,5 @@
+import { loadDrawable } from "./image-source";
+
 export type CutoutExportFormat = "image/png" | "image/webp" | "image/jpeg";
 
 export interface CutoutExportSize {
@@ -15,29 +17,6 @@ export const CUTOUT_EXPORT_SIZES: CutoutExportSize[] = [
   { id: "landscape", label: "1920 × 1080", width: 1920, height: 1080 },
   { id: "custom", label: "Custom", width: 1080, height: 1080 },
 ];
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    if (!src) {
-      reject(new Error("Missing cutout image for export."));
-      return;
-    }
-    const img = new window.Image();
-    const isLocal =
-      src.startsWith("blob:") ||
-      src.startsWith("data:") ||
-      src.startsWith("/");
-    if (!isLocal) img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () =>
-      reject(
-        new Error(
-          "Could not read the cutout for export. Try refining again or re-run removal."
-        )
-      );
-    img.src = src;
-  });
-}
 
 function approxBytes(dataUrl: string) {
   const b64 = dataUrl.split(",")[1] || "";
@@ -65,72 +44,97 @@ export async function exportCutout(options: {
   jpegBackground?: string;
   onProgress?: (phase: string) => void;
 }): Promise<{ dataUrl: string; filename: string; bytes: number }> {
+  if (!options.cutoutSrc) {
+    throw new Error("Missing cutout image for export.");
+  }
+
   options.onProgress?.("Loading cutout…");
-  const img = await loadImage(options.cutoutSrc);
-  const srcW = img.naturalWidth || img.width;
-  const srcH = img.naturalHeight || img.height;
+  const loaded = await loadDrawable(options.cutoutSrc);
+  try {
+    const srcW = loaded.width;
+    const srcH = loaded.height;
 
-  let targetW =
-    options.size.id === "custom" && options.customWidth
-      ? options.customWidth
-      : options.size.width > 0
-        ? options.size.width
-        : srcW;
-  let targetH =
-    options.size.id === "custom" && options.customHeight
-      ? options.customHeight
-      : options.size.height > 0
-        ? options.size.height
-        : srcH;
+    let targetW =
+      options.size.id === "custom" && options.customWidth
+        ? options.customWidth
+        : options.size.width > 0
+          ? options.size.width
+          : srcW;
+    let targetH =
+      options.size.id === "custom" && options.customHeight
+        ? options.customHeight
+        : options.size.height > 0
+          ? options.size.height
+          : srcH;
 
-  targetW = Math.max(1, Math.min(8192, Math.round(targetW)));
-  targetH = Math.max(1, Math.min(8192, Math.round(targetH)));
+    targetW = Math.max(1, Math.min(8192, Math.round(targetW)));
+    targetH = Math.max(1, Math.min(8192, Math.round(targetH)));
 
-  options.onProgress?.("Compositing…");
-  const canvas = document.createElement("canvas");
-  canvas.width = targetW;
-  canvas.height = targetH;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
+    options.onProgress?.("Compositing…");
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable on this device.");
 
-  if (options.format === "image/jpeg") {
-    ctx.fillStyle = options.jpegBackground || "#ffffff";
-    ctx.fillRect(0, 0, targetW, targetH);
-  } else {
-    // Keep true transparent pixels for PNG / WebP (do not fill white).
-    ctx.clearRect(0, 0, targetW, targetH);
+    if (options.format === "image/jpeg") {
+      ctx.fillStyle = options.jpegBackground || "#ffffff";
+      ctx.fillRect(0, 0, targetW, targetH);
+    } else {
+      // Keep true transparent pixels for PNG / WebP (do not fill white).
+      ctx.clearRect(0, 0, targetW, targetH);
+    }
+
+    const sameSize = targetW === srcW && targetH === srcH;
+    if (sameSize) {
+      // 1:1 — avoid smoothing that can soften alpha fringes.
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(loaded.source, 0, 0);
+    } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      // Contain-fit into target (preserve aspect; letterbox transparent / bg fill)
+      const scale = Math.min(targetW / srcW, targetH / srcH);
+      const dw = srcW * scale;
+      const dh = srcH * scale;
+      const dx = (targetW - dw) / 2;
+      const dy = (targetH - dh) / 2;
+      ctx.drawImage(loaded.source, dx, dy, dw, dh);
+    }
+
+    options.onProgress?.("Encoding…");
+    const quality = options.quality ?? 0.92;
+    let dataUrl: string;
+    try {
+      dataUrl =
+        options.format === "image/png"
+          ? canvas.toDataURL("image/png")
+          : canvas.toDataURL(options.format, quality);
+    } catch {
+      if (options.format === "image/webp") {
+        throw new Error(
+          "WebP export is not supported in this browser. Try PNG or JPEG."
+        );
+      }
+      throw new Error(
+        "Could not encode the cutout. Try PNG or a smaller export size."
+      );
+    }
+
+    if (!dataUrl || dataUrl.length < 64) {
+      throw new Error("Export produced an empty file. Try PNG.");
+    }
+
+    options.onProgress?.("Download ready");
+    const ext =
+      options.format === "image/png"
+        ? "png"
+        : options.format === "image/webp"
+          ? "webp"
+          : "jpg";
+    const filename = `fayframe-cutout-${targetW}x${targetH}.${ext}`;
+    return { dataUrl, filename, bytes: approxBytes(dataUrl) };
+  } finally {
+    loaded.close();
   }
-
-  const sameSize = targetW === srcW && targetH === srcH;
-  if (sameSize) {
-    // 1:1 — avoid smoothing that can soften alpha fringes.
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0);
-  } else {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    // Contain-fit into target (preserve aspect; letterbox transparent / bg fill)
-    const scale = Math.min(targetW / srcW, targetH / srcH);
-    const dw = srcW * scale;
-    const dh = srcH * scale;
-    const dx = (targetW - dw) / 2;
-    const dy = (targetH - dh) / 2;
-    ctx.drawImage(img, dx, dy, dw, dh);
-  }
-
-  options.onProgress?.("Encoding…");
-  const quality = options.quality ?? 0.92;
-  const dataUrl =
-    options.format === "image/png"
-      ? canvas.toDataURL("image/png")
-      : canvas.toDataURL(options.format, quality);
-
-  const ext =
-    options.format === "image/png"
-      ? "png"
-      : options.format === "image/webp"
-        ? "webp"
-        : "jpg";
-  const filename = `fayframe-cutout-${targetW}x${targetH}.${ext}`;
-  return { dataUrl, filename, bytes: approxBytes(dataUrl) };
 }

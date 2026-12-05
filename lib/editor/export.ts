@@ -1,7 +1,8 @@
 import { jsPDF } from "jspdf";
-import { composeScene, loadImage, triggerDownload } from "./compose";
+import { composeScene, triggerDownload } from "./compose";
 import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
+import { loadDrawable } from "./image-source";
 import { revokeObjectUrl } from "./segmentation";
 
 export type ExportFormat =
@@ -182,46 +183,52 @@ export async function exportTextBehind(options: {
     throw new Error("No photo in the project. Upload an image before exporting.");
   }
 
-  options.onProgress?.("Composing at full resolution…");
+  options.onProgress?.("Loading source…");
+  // Dedicated canvas — never depend on a detached/hidden preview node alone.
+  const composeCanvas =
+    options.canvas || document.createElement("canvas");
   let fullResUrl: string | null = null;
+  let scaled: Awaited<ReturnType<typeof loadDrawable>> | null = null;
   try {
+    options.onProgress?.("Rendering composition…");
     fullResUrl = await composeScene({
-      canvas: options.canvas,
+      canvas: composeCanvas,
       backgroundSrc: options.backgroundSrc,
       foregroundSrc: options.foregroundSrc,
       textSets: options.textSets,
       viewport: options.viewport || DEFAULT_IMAGE_VIEWPORT,
     });
 
-    const img = await loadImage(fullResUrl);
+    options.onProgress?.("Preparing output…");
+    scaled = await loadDrawable(fullResUrl);
     let targetW =
       options.size.id === "custom" && options.customWidth
         ? options.customWidth
         : options.size.width > 0
           ? options.size.width
-          : img.naturalWidth || img.width;
+          : scaled.width;
     let targetH =
       options.size.id === "custom" && options.customHeight
         ? options.customHeight
         : options.size.height > 0
           ? options.size.height
-          : img.naturalHeight || img.height;
+          : scaled.height;
 
     targetW = Math.max(64, Math.min(8192, Math.round(targetW)));
     targetH = Math.max(64, Math.min(8192, Math.round(targetH)));
 
     options.onProgress?.("Scaling export…");
-    options.canvas.width = targetW;
-    options.canvas.height = targetH;
-    const ctx = options.canvas.getContext("2d");
+    composeCanvas.width = targetW;
+    composeCanvas.height = targetH;
+    const ctx = composeCanvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D unavailable on this device.");
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    const scale = Math.max(targetW / img.width, targetH / img.height);
-    const dw = img.width * scale;
-    const dh = img.height * scale;
+    const scale = Math.max(targetW / scaled.width, targetH / scaled.height);
+    const dw = scaled.width * scale;
+    const dh = scaled.height * scale;
     const dx = (targetW - dw) / 2;
     const dy = (targetH - dh) / 2;
 
@@ -235,12 +242,12 @@ export async function exportTextBehind(options: {
       ctx.clearRect(0, 0, targetW, targetH);
     }
 
-    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.drawImage(scaled.source, dx, dy, dw, dh);
 
     if (options.format === "application/pdf") {
       options.onProgress?.("Building PDF…");
       const jpegBlob = await canvasToBlob(
-        options.canvas,
+        composeCanvas,
         "image/jpeg",
         options.quality ?? 0.92
       );
@@ -290,7 +297,7 @@ export async function exportTextBehind(options: {
     let blob: Blob;
     try {
       blob = await canvasToBlob(
-        options.canvas,
+        composeCanvas,
         format,
         format === "image/png" ? undefined : options.quality ?? 0.92
       );
@@ -303,6 +310,7 @@ export async function exportTextBehind(options: {
       throw encodeErr;
     }
 
+    options.onProgress?.("Download ready");
     const dataUrl = URL.createObjectURL(blob);
     const ext = EXPORT_FORMATS.find((f) => f.id === format)?.ext || "png";
     const filename = `fayframe-text-behind-${targetW}x${targetH}.${ext}`;
@@ -312,6 +320,7 @@ export async function exportTextBehind(options: {
       bytes: blob.size,
     };
   } finally {
+    scaled?.close();
     if (fullResUrl?.startsWith("blob:")) {
       revokeObjectUrl(fullResUrl);
     }

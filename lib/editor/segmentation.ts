@@ -4,6 +4,8 @@
  * Do not introduce alternate paid APIs here.
  */
 
+import { revokeManagedObjectUrl } from "./image-source";
+
 export type SegmentationProgress = {
   key: string;
   current: number;
@@ -77,13 +79,7 @@ export async function segmentSubject(
 }
 
 export function revokeObjectUrl(url: string | null | undefined) {
-  if (url && url.startsWith("blob:")) {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      /* ignore */
-    }
-  }
+  revokeManagedObjectUrl(url);
 }
 
 export const ACCEPTED_IMAGE_TYPES = [

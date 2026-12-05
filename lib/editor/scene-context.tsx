@@ -28,6 +28,20 @@ import {
   segmentSubject,
   validateImageFile,
 } from "./segmentation";
+import {
+  createManagedObjectUrl,
+  dataUrlToBlob,
+} from "./image-source";
+
+async function dataUrlToManaged(dataUrl: string): Promise<string | null> {
+  try {
+    const blob = await dataUrlToBlob(dataUrl);
+    if (!blob.size) return null;
+    return createManagedObjectUrl(blob);
+  } catch {
+    return null;
+  }
+}
 
 type SceneAction =
   | { type: "SET_MODE"; mode: StudioMode }
@@ -344,20 +358,25 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
         const prevOriginal = state.selectedImage;
         const prevCutout = state.removedBgImageUrl;
         const prevRefined = state.refinedCutoutUrl;
-        const imageUrl = URL.createObjectURL(file);
+        // Keep the File/Blob behind the object URL so export can rehydrate
+        // even if Android Chrome fails a second HTMLImageElement load.
+        const imageUrl = createManagedObjectUrl(file);
         // Show original immediately; cutout arrives after segmentation.
         dispatch({ type: "SET_ORIGINAL", url: imageUrl });
+        // Drop undo snapshots that still point at URLs we are about to revoke.
+        pastRef.current = [];
+        futureRef.current = [];
         // Safe to revoke previous blobs after state points at the new URL.
         revokeObjectUrl(prevOriginal);
         revokeObjectUrl(prevCutout);
         revokeObjectUrl(prevRefined);
-        // Shared IMG.LY path — same engine as /remove-background.
+        // Prefer the File blob for segmentation (avoids blob: reload races).
         const imageBlob = await segmentSubject({
-          source: imageUrl,
+          source: file,
           signal: ac.signal,
         });
         if (opId !== processOpRef.current) return;
-        const cutoutUrl = URL.createObjectURL(imageBlob);
+        const cutoutUrl = createManagedObjectUrl(imageBlob);
         dispatch({ type: "SET_CUTOUT", url: cutoutUrl });
         dispatch({ type: "SET_SETUP_DONE", done: true });
         if (state.textSets.length === 0) {
@@ -479,6 +498,21 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
   const setRefinedCutout = useCallback(
     (url: string | null) => {
       pushHistory(state);
+      const prev = state.refinedCutoutUrl;
+      // Mask editor returns a data URL — convert to a managed Blob URL so
+      // export uses the same createImageBitmap path as uploads.
+      if (url?.startsWith("data:")) {
+        void dataUrlToManaged(url).then((managed) => {
+          if (!managed) {
+            dispatch({ type: "SET_REFINED_CUTOUT", url });
+            return;
+          }
+          revokeObjectUrl(prev);
+          dispatch({ type: "SET_REFINED_CUTOUT", url: managed });
+        });
+        return;
+      }
+      if (prev && prev !== url) revokeObjectUrl(prev);
       dispatch({ type: "SET_REFINED_CUTOUT", url });
     },
     [pushHistory, state]

@@ -151,7 +151,7 @@ export default function ExportModal({
       const message =
         e instanceof Error && e.message
           ? e.message
-          : "Export failed. Try PNG at Instagram square, or re-upload the photo.";
+          : "Export failed. Try PNG at Original size, then retry.";
       setError(message);
       setProgress("");
       if (process.env.NODE_ENV !== "production") {

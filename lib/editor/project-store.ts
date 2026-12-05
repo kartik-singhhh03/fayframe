@@ -2,6 +2,11 @@
 
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { SceneState } from "./types";
+import {
+  createManagedObjectUrl,
+  dataUrlToBlob,
+  ensureBlobFromUrl,
+} from "./image-source";
 
 interface FayframeDB extends DBSchema {
   projects: {
@@ -9,7 +14,7 @@ interface FayframeDB extends DBSchema {
     value: {
       id: string;
       updatedAt: number;
-      /** Serializable scene without large blobs when possible */
+      /** Serializable scene — image fields may be null; blobs stored separately */
       scene: Omit<
         SceneState,
         "selectedImage" | "removedBgImageUrl" | "refinedCutoutUrl"
@@ -18,7 +23,11 @@ interface FayframeDB extends DBSchema {
         removedBgImageUrl: string | null;
         refinedCutoutUrl: string | null;
       };
-      /** Original + cutout as data URLs / blob URLs persisted as data URLs */
+      /** Preferred: raw Blobs (IDB-friendly, avoids huge data-URL decode failures) */
+      originalBlob?: Blob | null;
+      cutoutBlob?: Blob | null;
+      refinedBlob?: Blob | null;
+      /** Legacy v1/v2 fields */
       originalDataUrl?: string | null;
       cutoutDataUrl?: string | null;
       refinedDataUrl?: string | null;
@@ -27,7 +36,8 @@ interface FayframeDB extends DBSchema {
 }
 
 const DB_NAME = "fayframe-projects";
-const DB_VERSION = 2;
+/** v3: store Blobs instead of only data URLs for reliable mobile restore/export */
+const DB_VERSION = 3;
 const ACTIVE_ID = "active-local";
 const DRAFT_META_KEY = "ff_editor_draft_meta_v1";
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -56,7 +66,10 @@ function getDb() {
   return dbPromise;
 }
 
-export function writeDraftMeta(meta: Omit<EditorDraftMeta, "version" | "expiresAt" | "updatedAt"> & Partial<Pick<EditorDraftMeta, "pendingAction">>) {
+export function writeDraftMeta(
+  meta: Omit<EditorDraftMeta, "version" | "expiresAt" | "updatedAt"> &
+    Partial<Pick<EditorDraftMeta, "pendingAction">>
+) {
   if (typeof window === "undefined") return;
   const record: EditorDraftMeta = {
     version: 1,
@@ -117,29 +130,16 @@ export async function checkpointBeforeAuth(
   });
 }
 
-async function blobUrlToDataUrl(url: string | null): Promise<string | null> {
-  if (!url) return null;
-  if (url.startsWith("data:")) return url;
-  try {
-    const res = await fetch(url);
-    const blob = await res.blob();
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
+async function resolveBlob(url: string | null): Promise<Blob | null> {
+  return ensureBlobFromUrl(url);
 }
 
 export async function saveActiveProject(scene: SceneState) {
   const db = await getDb();
-  const [originalDataUrl, cutoutDataUrl, refinedDataUrl] = await Promise.all([
-    blobUrlToDataUrl(scene.selectedImage),
-    blobUrlToDataUrl(scene.removedBgImageUrl),
-    blobUrlToDataUrl(scene.refinedCutoutUrl),
+  const [originalBlob, cutoutBlob, refinedBlob] = await Promise.all([
+    resolveBlob(scene.selectedImage),
+    resolveBlob(scene.removedBgImageUrl),
+    resolveBlob(scene.refinedCutoutUrl),
   ]);
 
   await db.put("projects", {
@@ -147,25 +147,61 @@ export async function saveActiveProject(scene: SceneState) {
     updatedAt: Date.now(),
     scene: {
       ...scene,
-      selectedImage: originalDataUrl,
-      removedBgImageUrl: cutoutDataUrl,
-      refinedCutoutUrl: refinedDataUrl,
+      // Do not persist ephemeral blob: URLs — restore from Blobs on load.
+      selectedImage: null,
+      removedBgImageUrl: null,
+      refinedCutoutUrl: null,
     },
-    originalDataUrl,
-    cutoutDataUrl,
-    refinedDataUrl,
+    originalBlob,
+    cutoutBlob,
+    refinedBlob,
+    originalDataUrl: null,
+    cutoutDataUrl: null,
+    refinedDataUrl: null,
   });
+}
+
+async function blobToManagedUrl(
+  blob: Blob | null | undefined,
+  legacyDataUrl: string | null | undefined
+): Promise<string | null> {
+  if (blob && blob.size > 0) {
+    return createManagedObjectUrl(blob);
+  }
+  if (legacyDataUrl?.startsWith("data:")) {
+    try {
+      const fromData = await dataUrlToBlob(legacyDataUrl);
+      return createManagedObjectUrl(fromData);
+    } catch {
+      return null;
+    }
+  }
+  if (legacyDataUrl?.startsWith("blob:")) {
+    // Stale blob URL from an older session — unusable after reload.
+    return null;
+  }
+  return null;
 }
 
 export async function loadActiveProject(): Promise<SceneState | null> {
   const db = await getDb();
   const row = await db.get("projects", ACTIVE_ID);
   if (!row?.scene) return null;
+
+  const [selectedImage, removedBgImageUrl, refinedCutoutUrl] =
+    await Promise.all([
+      blobToManagedUrl(row.originalBlob, row.originalDataUrl || row.scene.selectedImage),
+      blobToManagedUrl(row.cutoutBlob, row.cutoutDataUrl || row.scene.removedBgImageUrl),
+      blobToManagedUrl(row.refinedBlob, row.refinedDataUrl || row.scene.refinedCutoutUrl),
+    ]);
+
+  if (!selectedImage) return null;
+
   return {
     ...row.scene,
-    selectedImage: row.originalDataUrl || row.scene.selectedImage,
-    removedBgImageUrl: row.cutoutDataUrl || row.scene.removedBgImageUrl,
-    refinedCutoutUrl: row.refinedDataUrl || row.scene.refinedCutoutUrl,
+    selectedImage,
+    removedBgImageUrl,
+    refinedCutoutUrl,
   } as SceneState;
 }
 
