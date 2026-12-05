@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useUser } from "@/hooks/useUser";
 import { useSessionContext, useSupabaseClient } from "@supabase/auth-helpers-react";
-import Authenticate from "@/components/authenticate";
 import { Button } from "@/components/ui/button";
 import PayDialog from "@/components/pay-dialog";
 import ToolSwitcher from "@/components/site/tool-switcher";
@@ -49,8 +48,11 @@ import {
 import { normalizeProfile } from "@/lib/account/profile";
 import type { ExportFormat } from "@/lib/editor/export";
 import {
+  checkpointBeforeAuth,
   clearActiveProject,
+  clearDraftMeta,
   loadActiveProject,
+  readDraftMeta,
   saveActiveProject,
 } from "@/lib/editor/project-store";
 import type { SampleImage } from "@/lib/editor/samples";
@@ -66,6 +68,7 @@ import {
   ensureFontsLoaded,
   PRO_UPGRADE_EVENT,
 } from "@/lib/editor/font-loader";
+import SignInResumeSheet from "@/components/studio/sign-in-resume-sheet";
 
 function prefersMobilePhotoSheet() {
   if (typeof window === "undefined") return false;
@@ -108,12 +111,16 @@ function StudioWorkspace({
   quotaLoading = false,
   quotaError = false,
   onProfileUpdate,
+  showAuth = false,
+  onShowAuth,
 }: {
   currentUser: Profile;
   userEmail?: string;
   quotaLoading?: boolean;
   quotaError?: boolean;
   onProfileUpdate?: (profile: Profile) => void;
+  showAuth?: boolean;
+  onShowAuth?: (open: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const supabase = useSupabaseClient();
@@ -156,7 +163,13 @@ function StudioWorkspace({
       .then((scene) => {
         if (!cancelled && scene?.selectedImage) {
           hydrateScene(scene);
-          setSaveLabel("Restored local project");
+          const meta = readDraftMeta();
+          setSaveLabel(
+            meta?.route === "/studio"
+              ? "Restored after sign-in"
+              : "Restored local project"
+          );
+          clearDraftMeta();
         }
       })
       .catch(() => undefined);
@@ -165,13 +178,15 @@ function StudioWorkspace({
     };
   }, [hydrateScene]);
 
+  // Autosave as soon as an image exists (not only after mask) so OAuth
+  // redirects do not lose the guest draft.
   useEffect(() => {
-    if (!state.isImageSetupDone || !state.selectedImage) return;
+    if (!state.selectedImage) return;
     const timer = window.setTimeout(() => {
       saveActiveProject(state)
         .then(() => setSaveLabel("Saved locally"))
         .catch(() => setSaveLabel("Autosave failed"));
-    }, 1200);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, [state]);
 
@@ -529,19 +544,10 @@ function StudioWorkspace({
 
       {/* —— Mobile canvas-first shell —— */}
       <div className="ff-mobile-studio flex min-h-0 flex-1 flex-col md:hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-3">
-          {!state.selectedImage ? (
-            <EmptyCanvas
-              onUpload={handleUploadClick}
-              onSample={onSample}
-              isProcessing={isProcessing}
-            />
-          ) : (
-            <CanvasPreview fillHeight className="h-full max-h-full" />
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2 pt-3">
           {!isPro && (
             <p
-              className="mt-3 text-xs text-muted-foreground"
+              className="mb-2 text-xs text-muted-foreground"
               data-testid="free-quota-label-mobile"
             >
               {formatFreeGenerationsLeft(currentUser, {
@@ -553,6 +559,15 @@ function StudioWorkspace({
                 ? " · Sign in to sync your account"
                 : ""}
             </p>
+          )}
+          {!state.selectedImage ? (
+            <EmptyCanvas
+              onUpload={handleUploadClick}
+              onSample={onSample}
+              isProcessing={isProcessing}
+            />
+          ) : (
+            <CanvasPreview fillHeight />
           )}
         </div>
 
@@ -662,7 +677,7 @@ function StudioWorkspace({
       <ExportModal
         open={exportOpen}
         onOpenChange={setExportOpen}
-        canvas={canvasRef.current}
+        getCanvas={() => canvasRef.current}
         backgroundSrc={state.selectedImage}
         foregroundSrc={activeForegroundUrl}
         textSets={state.textSets}
@@ -690,6 +705,28 @@ function StudioWorkspace({
         onClose={() => setPhotoSheetOpen(false)}
         onPickGallery={() => galleryInputRef.current?.click()}
         onTakePhoto={() => cameraInputRef.current?.click()}
+      />
+
+      {!isLocalEditor && currentUser.id === "guest" && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-end p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:justify-start md:p-4 md:pb-4">
+          <Button
+            className="pointer-events-auto min-h-11 shadow-md"
+            variant="outline"
+            onClick={() => {
+              void checkpointBeforeAuth(state, "/studio", "continue").finally(
+                () => onShowAuth?.(true)
+              );
+            }}
+          >
+            Sign in with Google
+          </Button>
+        </div>
+      )}
+
+      <SignInResumeSheet
+        open={Boolean(showAuth)}
+        onClose={() => onShowAuth?.(false)}
+        redirectTo="/studio?restored=1"
       />
 
       {!isLocalEditor && (
@@ -811,19 +848,6 @@ function StudioGate() {
     return <DisabledToolNotice tool="Poster Studio" />;
   }
 
-  if (showAuth && !isLocalEditor && !(user && session?.user)) {
-    return (
-      <div className="relative">
-        <Authenticate />
-        <div className="fixed bottom-6 left-0 right-0 flex justify-center pb-[env(safe-area-inset-bottom)]">
-          <Button variant="secondary" onClick={() => setShowAuth(false)}>
-            Continue as guest
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   if (!currentUser) {
     return <div className="p-10 text-sm">Loading editor…</div>;
   }
@@ -837,21 +861,10 @@ function StudioGate() {
           quotaLoading={quotaLoading}
           quotaError={quotaError}
           onProfileUpdate={setCurrentUser}
+          showAuth={showAuth && !isLocalEditor && !(user && session?.user)}
+          onShowAuth={setShowAuth}
         />
       </Suspense>
-      {!isLocalEditor && currentUser.id === "guest" && (
-        /* Mobile: above bottom tab bar. Desktop: bottom-left of canvas so it
-           does not cover the inspector style grid. */
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-end p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:justify-start md:p-4 md:pb-4">
-          <Button
-            className="pointer-events-auto min-h-11 shadow-md"
-            variant="outline"
-            onClick={() => setShowAuth(true)}
-          >
-            Sign in with Google
-          </Button>
-        </div>
-      )}
     </SceneProvider>
   );
 }

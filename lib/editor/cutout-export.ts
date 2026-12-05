@@ -18,10 +18,23 @@ export const CUTOUT_EXPORT_SIZES: CutoutExportSize[] = [
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    if (!src) {
+      reject(new Error("Missing cutout image for export."));
+      return;
+    }
     const img = new window.Image();
-    img.crossOrigin = "anonymous";
+    const isLocal =
+      src.startsWith("blob:") ||
+      src.startsWith("data:") ||
+      src.startsWith("/");
+    if (!isLocal) img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = reject;
+    img.onerror = () =>
+      reject(
+        new Error(
+          "Could not read the cutout for export. Try refining again or re-run removal."
+        )
+      );
     img.src = src;
   });
 }

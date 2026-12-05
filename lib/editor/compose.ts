@@ -20,12 +20,41 @@ export interface ComposeOptions {
   ) => void;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+/**
+ * Load an image for canvas composition.
+ * Do NOT set crossOrigin on blob:/data: URLs — Android Chrome often fails
+ * those loads, which previously surfaced as a generic "Export failed".
+ */
+export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
+    if (!src) {
+      reject(new Error("Missing image source for export."));
+      return;
+    }
     const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = reject;
+    const isLocal =
+      src.startsWith("blob:") ||
+      src.startsWith("data:") ||
+      src.startsWith("/");
+    if (!isLocal) {
+      img.crossOrigin = "anonymous";
+    }
+    img.onload = () => {
+      if (!(img.naturalWidth || img.width)) {
+        reject(new Error("Image decoded with zero size."));
+        return;
+      }
+      resolve(img);
+    };
+    img.onerror = () => {
+      reject(
+        new Error(
+          isLocal
+            ? "Could not read the project image. Re-upload the photo and try again."
+            : "Could not load image (network or CORS). Try re-uploading."
+        )
+      );
+    };
     img.src = src;
   });
 }
@@ -353,17 +382,47 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
 
   ctx.restore();
 
-  return canvas.toDataURL("image/png");
+  // Prefer blob over giant data URLs on mobile (memory).
+  try {
+    const blob = await new Promise<Blob | null>((res) =>
+      canvas.toBlob((b) => res(b), "image/png")
+    );
+    if (blob && blob.size > 0) {
+      return URL.createObjectURL(blob);
+    }
+  } catch {
+    /* fall through to data URL */
+  }
+  try {
+    return canvas.toDataURL("image/png");
+  } catch {
+    throw new Error(
+      "Could not encode the composition. Try a smaller export size or close other apps and retry."
+    );
+  }
 }
 
 export function triggerDownload(
-  dataUrl: string,
+  href: string,
   filename = "fayframe-export.png"
 ) {
   const link = document.createElement("a");
   link.download = filename;
-  link.href = dataUrl;
+  link.href = href;
+  link.rel = "noopener";
+  document.body.appendChild(link);
   link.click();
+  link.remove();
+  if (href.startsWith("blob:")) {
+    // Revoke after the browser has a chance to start the download.
+    window.setTimeout(() => {
+      try {
+        URL.revokeObjectURL(href);
+      } catch {
+        /* ignore */
+      }
+    }, 4_000);
+  }
 }
 
 /** CSS filter string for live preview (matches compose). */

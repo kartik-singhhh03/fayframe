@@ -16,6 +16,7 @@ import BottomSheet from "@/components/ui/bottom-sheet";
 import ToolSwitcher from "@/components/site/tool-switcher";
 import BrandLogo from "@/components/site/brand-logo";
 import MaskEditor from "@/components/studio/mask-editor";
+import PhotoSourceSheet from "@/components/studio/photo-source-sheet";
 import {
   CUTOUT_EXPORT_SIZES,
   exportCutout,
@@ -92,8 +93,25 @@ export default function RemoveBgWorkspace({
   const abortRef = useRef<AbortController | null>(null);
   const opIdRef = useRef(0);
   const progressViewRef = useRef<ProgressView | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
+
+  const openImagePicker = () => {
+    // Prefer the explicit chooser on any touch / narrow viewport so Android
+    // never jumps straight to the camera via a capture= input.
+    const narrowOrTouch =
+      typeof window !== "undefined" &&
+      (window.matchMedia("(max-width: 900px)").matches ||
+        window.matchMedia("(pointer: coarse)").matches ||
+        "ontouchstart" in window);
+    if (narrowOrTouch) {
+      setPhotoSheetOpen(true);
+      return;
+    }
+    galleryInputRef.current?.click();
+  };
 
   const activeCutout = refinedUrl || cutoutUrl;
 
@@ -430,9 +448,19 @@ export default function RemoveBgWorkspace({
       )}
 
       <input
-        ref={fileInputRef}
+        ref={galleryInputRef}
         type="file"
         accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          onFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
         capture="environment"
         className="hidden"
         onChange={(e) => {
@@ -441,12 +469,19 @@ export default function RemoveBgWorkspace({
         }}
       />
 
+      <PhotoSourceSheet
+        open={photoSheetOpen}
+        onClose={() => setPhotoSheetOpen(false)}
+        onPickGallery={() => galleryInputRef.current?.click()}
+        onTakePhoto={() => cameraInputRef.current?.click()}
+      />
+
       {!originalUrl && (
         <div className="space-y-4">
           <button
             type="button"
             className="ff-dropzone w-full"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={openImagePicker}
           >
             <Sparkles className="h-6 w-6 text-forest" />
             <p className="ff-display text-2xl">Drop a photo here</p>
@@ -522,7 +557,10 @@ export default function RemoveBgWorkspace({
                 <Button
                   variant="outline"
                   className="min-h-11 shrink-0"
-                  onClick={resetAll}
+                  onClick={() => {
+                    resetAll();
+                    window.setTimeout(openImagePicker, 0);
+                  }}
                 >
                   New image
                 </Button>
@@ -537,7 +575,10 @@ export default function RemoveBgWorkspace({
                 <Button
                   variant="outline"
                   className="min-h-11 shrink-0 px-3"
-                  onClick={resetAll}
+                  onClick={() => {
+                    resetAll();
+                    window.setTimeout(openImagePicker, 0);
+                  }}
                 >
                   New image
                 </Button>

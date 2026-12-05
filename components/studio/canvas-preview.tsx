@@ -64,12 +64,49 @@ function TextLayerPreview({
   );
 }
 
+/** Prefer native <img> for blob/data URLs — more reliable on Android Chrome. */
+function PreviewImage({
+  src,
+  alt,
+  zIndex,
+}: {
+  src: string;
+  alt: string;
+  zIndex?: number;
+}) {
+  const local = src.startsWith("blob:") || src.startsWith("data:");
+  if (local) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={alt}
+        className="absolute inset-0 h-full w-full object-contain"
+        style={zIndex != null ? { zIndex } : undefined}
+        draggable={false}
+      />
+    );
+  }
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      className="object-contain"
+      style={zIndex != null ? { zIndex } : undefined}
+      unoptimized
+      priority
+      sizes="(max-width: 768px) 100vw, 60vw"
+    />
+  );
+}
+
 export default function CanvasPreview({
   className,
   fillHeight = false,
 }: {
   className?: string;
-  /** Stretch canvas area in mobile shell */
+  /** Prefer filling available height on large mobile shells — still keeps aspect. */
   fillHeight?: boolean;
 }) {
   const { state, isProcessing, activeForegroundUrl } = useScene();
@@ -81,9 +118,14 @@ export default function CanvasPreview({
     showBefore,
   } = state;
   const [fontEpoch, setFontEpoch] = useState(0);
+  const [imgError, setImgError] = useState(false);
   const fontKey = textSets
     .map((t) => `${t.id}:${t.fontFamily}:${t.fontWeight}`)
     .join("|");
+
+  useEffect(() => {
+    setImgError(false);
+  }, [selectedImage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +140,6 @@ export default function CanvasPreview({
     return () => {
       cancelled = true;
     };
-    // fontKey captures family/weight changes without depending on full textSets identity
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontKey]);
 
@@ -129,19 +170,23 @@ export default function CanvasPreview({
   return (
     <div
       className={cn(
-        "ff-canvas-wrap relative",
+        "ff-canvas-wrap relative w-full",
         fillHeight && "ff-canvas-wrap--fill",
         className
       )}
+      data-preview-state={
+        detecting ? "detecting" : showLayers ? "composed" : "image-ready"
+      }
+      /* Hard floor — defeats flex/percentage collapse on Android Chrome. */
+      style={{ minHeight: 240 }}
     >
+      {/* Always reserve aspect-ratio space — never collapse to 0 on mobile. */}
       <div
-        className={cn(
-          "relative mx-auto w-full",
-          fillHeight
-            ? "h-full min-h-0 max-h-full"
-            : "aspect-square max-h-[min(68vh,640px)] min-h-[240px] sm:min-h-[320px] lg:max-h-[min(72vh,680px)]"
-        )}
+        className="relative mx-auto w-full min-h-[240px] sm:min-h-[320px]"
         style={{
+          aspectRatio: "1 / 1",
+          maxHeight: fillHeight ? "min(58dvh, 560px)" : "min(62dvh, 640px)",
+          width: "100%",
           clipPath: `inset(${vp.cropTop * 100}% ${vp.cropRight * 100}% ${vp.cropBottom * 100}% ${vp.cropLeft * 100}%)`,
         }}
       >
@@ -152,18 +197,9 @@ export default function CanvasPreview({
             transformOrigin: "center center",
             filter: filterCss,
           }}
+          onErrorCapture={() => setImgError(true)}
         >
-          {/* Always show the uploaded photo as soon as it is available —
-              never leave a blank canvas while subject detection runs. */}
-          <Image
-            src={selectedImage}
-            alt="Original"
-            fill
-            className="object-contain"
-            unoptimized
-            priority
-            sizes="(max-width: 768px) 100vw, 60vw"
-          />
+          <PreviewImage src={selectedImage} alt="Original" />
 
           {showLayers &&
             behind.map((textSet) => (
@@ -175,14 +211,10 @@ export default function CanvasPreview({
             ))}
 
           {activeForegroundUrl && showLayers && (
-            <Image
+            <PreviewImage
               src={activeForegroundUrl}
               alt="Subject cutout"
-              fill
-              className="object-contain"
-              style={{ zIndex: 4 }}
-              unoptimized
-              sizes="(max-width: 768px) 100vw, 60vw"
+              zIndex={4}
             />
           )}
 
@@ -196,6 +228,12 @@ export default function CanvasPreview({
             ))}
         </div>
       </div>
+
+      {imgError && (
+        <p className="px-3 py-2 text-center text-xs text-destructive">
+          Preview could not display this photo. Try re-uploading as JPG or PNG.
+        </p>
+      )}
 
       {detecting && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3 sm:inset-0 sm:items-center sm:bottom-auto">

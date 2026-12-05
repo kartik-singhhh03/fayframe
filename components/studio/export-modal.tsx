@@ -27,7 +27,9 @@ import { AnalyticsEvents } from "@/lib/analytics/events";
 interface ExportModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  canvas: HTMLCanvasElement | null;
+  /** Prefer a getter so the live canvas ref is read at click time. */
+  getCanvas?: () => HTMLCanvasElement | null;
+  canvas?: HTMLCanvasElement | null;
   backgroundSrc: string | null;
   foregroundSrc: string | null;
   textSets: TextSet[];
@@ -41,6 +43,7 @@ interface ExportModalProps {
 export default function ExportModal({
   open,
   onOpenChange,
+  getCanvas,
   canvas,
   backgroundSrc,
   foregroundSrc,
@@ -67,7 +70,7 @@ export default function ExportModal({
   );
 
   const runExport = async () => {
-    if (!canvas || !backgroundSrc) return;
+    const liveCanvas = getCanvas?.() ?? canvas ?? null;
     setError("");
     setBusy(true);
     setBytes(null);
@@ -84,6 +87,14 @@ export default function ExportModal({
       export_format: exportFormat,
     });
     try {
+      if (!liveCanvas) {
+        throw new Error(
+          "Export canvas is not ready. Close this dialog and try Download again."
+        );
+      }
+      if (!backgroundSrc) {
+        throw new Error("No photo loaded. Upload an image, then export.");
+      }
       if (format === "application/pdf" && !isPro) {
         throw new Error("PDF export requires Pro");
       }
@@ -98,7 +109,7 @@ export default function ExportModal({
       }
 
       const result = await exportTextBehind({
-        canvas,
+        canvas: liveCanvas,
         backgroundSrc,
         foregroundSrc,
         textSets,
@@ -124,8 +135,15 @@ export default function ExportModal({
         tool_name: "text_behind_image",
         export_format: exportFormat,
       });
-      setError(e instanceof Error ? e.message : "Export failed");
+      const message =
+        e instanceof Error && e.message
+          ? e.message
+          : "Export failed. Try PNG at Instagram square, or re-upload the photo.";
+      setError(message);
       setProgress("");
+      if (process.env.NODE_ENV !== "production") {
+        console.error("[fayframe export]", e);
+      }
     } finally {
       setBusy(false);
     }

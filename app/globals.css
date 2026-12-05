@@ -2096,13 +2096,14 @@
 
   @media (max-width: 767px) {
     .ff-canvas-wrap {
-      @apply min-h-[200px] rounded-xl;
+      @apply min-h-[220px] rounded-xl;
     }
 
+    /* Never collapse fill preview to 0 height — aspect-ratio child owns size. */
     .ff-canvas-wrap--fill {
-      height: 100%;
-      min-height: 0;
-      max-height: 100%;
+      height: auto;
+      min-height: 220px;
+      max-height: none;
     }
 
     .ff-studio-shell header {
@@ -2134,14 +2135,8 @@
   }
 
   .ff-canvas-wrap--fill {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .ff-canvas-wrap--fill > .relative {
-    flex: 1;
-    min-height: 0;
+    display: block;
+    min-height: 220px;
   }
 
   .ff-demo-card {
