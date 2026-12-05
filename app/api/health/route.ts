@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCheckoutReadiness } from "@/lib/billing/checkout-readiness";
+import { canLoadGa } from "@/lib/analytics/config";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,6 +27,8 @@ export async function GET() {
         /** Fail-closed: false unless env + gates + operator merchant/product/webhook confirms. */
         proCheckoutAvailable: readiness.proCheckoutAvailable,
         merchantVerification: readiness.merchantVerification,
+        /** True only when GA kill-switch + measurement ID are present (still consent-gated in UI). */
+        gaConfigured: canLoadGa(),
       },
     },
     {

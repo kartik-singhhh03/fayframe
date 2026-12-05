@@ -87,6 +87,8 @@ Legend:
 | `NEXT_PUBLIC_ADSENSE_ACCOUNT` | Opt | Pub | *(empty)* | Optional | Verification meta; defaults to CLIENT | Production |
 | `NEXT_PUBLIC_ADSENSE_SLOT` | Opt | Pub | *(empty)* | Not created yet | Homepage Display unit slot | Production |
 | `NEXT_PUBLIC_ADSENSE_CMP_READY` | Req | Pub | `false` | Safety | CMP/IAB TCF gate | Production |
+| `NEXT_PUBLIC_GA_ENABLED` | Req | Pub | `true` | Fixed | Turns on consent banner + gtag load path | Production |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Req | Pub | `G-DY9S0WD31Q` | GA4 web stream | Fayframe Measurement ID | Production |
 
 \* `APP_BASE_URL` is server-preferred and not a browser bundle secret, but keep it consistent with public site URLs.
 
