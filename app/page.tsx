@@ -2,7 +2,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
 import HeroVisual from "@/components/site/hero-visual";
 import LiveActivity from "@/components/site/live-activity";
-import TextBehindShowcase from "@/components/site/text-behind-showcase";
+import DemoPortfolioGallery from "@/components/site/demo-portfolio-gallery";
 import {
   TrueDepthShowcase,
   RemoveBgShowcase,
@@ -117,8 +117,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Compact Text Behind before/after showcase */}
-      <TextBehindShowcase />
+      {/* Editorial portfolio of finished Text Behind compositions */}
+      <DemoPortfolioGallery />
 
       {/* Sponsors — server-rendered paid + house merge (no client fetch cache gap) */}
       <SponsorGrid />

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Check } from "lucide-react";
+import { TRUE_DEPTH_DEMO } from "@/lib/demos/gallery-manifest";
 
 const DEPTH_POINTS = [
   "Subject mask layered over type",
@@ -24,27 +25,16 @@ export function TrueDepthShowcase() {
       <div className="ff-product-grid">
         <div className="ff-product-visual">
           <p className="ff-demo-label">Finished composition</p>
-          <div className="ff-product-frame ff-demo-result">
+          <div className="ff-product-frame-natural ff-demo-result">
             <Image
-              src="/demos/portrait-olive.jpg"
-              alt=""
-              fill
-              unoptimized
-              className="object-cover object-[center_18%]"
-              sizes="(max-width: 900px) 92vw, 55vw"
+              src={TRUE_DEPTH_DEMO.src}
+              alt={TRUE_DEPTH_DEMO.alt}
+              width={TRUE_DEPTH_DEMO.width}
+              height={TRUE_DEPTH_DEMO.height}
+              className="ff-product-natural-img"
+              sizes="(max-width: 900px) 92vw, 48vw"
               loading="lazy"
-            />
-            <p className="ff-product-type" aria-hidden>
-              DEPTH
-            </p>
-            <Image
-              src="/demos/portrait-olive-cutout.png"
-              alt="Subject overlapping DEPTH typography in a text-behind composition"
-              fill
-              unoptimized
-              className="object-cover object-[center_18%]"
-              sizes="(max-width: 900px) 92vw, 55vw"
-              loading="lazy"
+              draggable={false}
             />
           </div>
         </div>

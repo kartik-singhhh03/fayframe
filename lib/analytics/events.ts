@@ -55,6 +55,11 @@ export const AnalyticsEvents = {
   advertise_cta_click: "advertise_cta_click",
   sponsor_application_started: "sponsor_application_started",
   sponsor_application_submitted: "sponsor_application_submitted",
+
+  // Public demo portfolio gallery (consent-gated via track())
+  demo_gallery_view: "demo_gallery_view",
+  demo_image_open: "demo_image_open",
+  demo_image_close: "demo_image_close",
 } as const;
 
 export type AnalyticsEventName =
