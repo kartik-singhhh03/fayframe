@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "Sponsorship refund policy",
-};
+export const metadata: Metadata = buildPageMetadata("/advertise/refund-policy");
 
 export default function AdvertiseRefundPage() {
   return (
@@ -29,6 +29,13 @@ export default function AdvertiseRefundPage() {
         <p>
           Slot-conflict cases (payment settles after another sponsor secured the
           frame) receive a refund and are not published.
+        </p>
+        <p>
+          Overview:{" "}
+          <Link href="/advertise" className="underline">
+            Advertise on Fayframe
+          </Link>
+          .
         </p>
       </article>
     </div>

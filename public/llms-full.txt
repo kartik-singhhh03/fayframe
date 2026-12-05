@@ -1,0 +1,50 @@
+# Fayframe — extended public summary
+
+This file expands on /llms.txt for agents that need more product context.
+It is optional documentation, not a ranking mechanism.
+
+## Product identity
+Fayframe is a web application at https://fayframe.com that provides:
+1. Text Behind Image — place editable typography behind a foreground subject.
+2. Remove Background — detect a subject and export a transparent cutout.
+
+## How Text Behind Image works
+1. User uploads JPG/PNG/WEBP in the studio editor.
+2. On-device subject segmentation produces a cutout.
+3. Text layers sit between the original photo and the cutout.
+4. User styles fonts/presets and exports PNG, JPEG, WebP, or PDF (plan-gated).
+
+Landing: https://fayframe.com/text-behind-image
+Editor: https://fayframe.com/studio (noindex)
+Guide: https://fayframe.com/how-to-use-text-behind-image
+
+## How Remove Background works
+1. User uploads on https://fayframe.com/remove-background.
+2. On-device detection produces a transparent preview.
+3. Optional mask refinement for edges.
+4. Export PNG/WebP (alpha) or JPEG with a solid fill.
+
+Explainer: https://fayframe.com/transparent-background
+Guide: https://fayframe.com/how-to-remove-background
+
+## Pricing (catalogue — verify on /pricing)
+- Free: core Text Behind Image and basic Remove Background workflows.
+- Pro Monthly / Yearly: advanced mask refinement, premium styles, PDF/HD export.
+- India and USD catalogue displays exist; actual charge is resolved at checkout.
+- Do not invent additional prices beyond the live pricing page.
+
+## Sponsorship
+Brands can apply for numbered homepage frames at https://fayframe.com/advertise.
+Applications are free; payment happens only after approval.
+Sponsorship does not include Fayframe Pro.
+
+## Trust & privacy
+- Contact: hello@fayframe.com
+- Privacy: https://fayframe.com/privacy
+- Terms: https://fayframe.com/terms
+- Analytics is consent-managed; advertising Consent Mode is not auto-granted with analytics.
+
+## What Fayframe is not
+- Not a mobile App Store / Play Store native app (web browser product).
+- Not a guarantee of viral reach, impressions, or perfect segmentation on every photo.
+- Not a claim of “#1” or fabricated user/download counts.

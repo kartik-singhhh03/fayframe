@@ -103,7 +103,6 @@ export function RemoveBgShowcase() {
                 src="/demos/portrait-olive.jpg"
                 alt="Original photo before background removal"
                 fill
-                unoptimized
                 className="object-cover object-[center_18%]"
                 sizes="(max-width: 900px) 45vw, 28vw"
                 loading="lazy"
@@ -123,10 +122,9 @@ export function RemoveBgShowcase() {
               }}
             >
               <Image
-                src="/demos/portrait-olive-cutout.png"
+                src="/demos/portrait-olive-cutout.webp"
                 alt="Transparent PNG cutout on checkerboard preview"
                 fill
-                unoptimized
                 className="object-contain p-3"
                 sizes="(max-width: 900px) 45vw, 28vw"
                 loading="lazy"

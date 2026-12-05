@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 
+/**
+ * Editor is a product surface, not a marketing landing.
+ * noindex keeps /studio out of search; follow allows link equity to public pages.
+ */
 export const metadata: Metadata = {
-  robots: { index: false, follow: false, nocache: true },
+  robots: { index: false, follow: true, nocache: true },
   title: "Studio",
 };
 

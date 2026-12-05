@@ -1,29 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
+import { articleJsonLd, breadcrumbJsonLd } from "@/lib/seo/jsonld";
 
-export const metadata: Metadata = {
-  title: "How to put text behind a person in a photo",
-  description:
-    "Step-by-step guide: upload a photo, separate the subject, place typography behind it, and export your design with Fayframe.",
-  alternates: { canonical: `${getSiteUrl()}/how-to-use-text-behind-image` },
-};
+export const metadata: Metadata = buildPageMetadata(
+  "/how-to-use-text-behind-image"
+);
 
 export default function HowToTextBehindPage() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
       <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Article",
+        data={breadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          {
+            name: "How to put text behind a person",
+            path: "/how-to-use-text-behind-image",
+          },
+        ])}
+      />
+      <JsonLd
+        data={articleJsonLd({
           headline: "How to put text behind a person in a photo",
+          path: "/how-to-use-text-behind-image",
           datePublished: "2026-12-04",
-          dateModified: "2026-12-04",
-          author: { "@type": "Organization", name: "Fayframe" },
-        }}
+          dateModified: "2026-12-05",
+        })}
       />
       <article className="ff-section mx-auto max-w-3xl space-y-4">
         <h1 className="text-4xl">How to use Text Behind Image</h1>

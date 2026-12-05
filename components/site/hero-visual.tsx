@@ -2,7 +2,7 @@ import Image from "next/image";
 
 /**
  * Static marketing hero composition.
- * Subject: /demos/hero-source-cream.png
+ * Subject: optimized WebP derived from hero-source-cream.png (LCP candidate).
  * Decorative type is aria-hidden; SEO headline stays in the left column.
  */
 export default function HeroVisual() {
@@ -49,12 +49,12 @@ export default function HeroVisual() {
 
       <div className="ff-hero-subject">
         <Image
-          src="/demos/hero-source-cream.png"
+          src="/demos/hero-source-cream.webp"
           alt=""
           width={1024}
           height={1200}
           priority
-          unoptimized
+          fetchPriority="high"
           sizes="(max-width: 768px) 94vw, (max-width: 1280px) 48vw, 720px"
           className="ff-hero-subject-img"
         />

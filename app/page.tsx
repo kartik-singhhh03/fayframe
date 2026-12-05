@@ -1,12 +1,19 @@
+import type { Metadata } from "next";
+import nextDynamic from "next/dynamic";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
 import HeroVisual from "@/components/site/hero-visual";
 import LiveActivity from "@/components/site/live-activity";
-import DemoPortfolioGallery from "@/components/site/demo-portfolio-gallery";
 import {
   TrueDepthShowcase,
   RemoveBgShowcase,
 } from "@/components/site/product-showcases";
+
+/** Deferred: framer-motion gallery is below the fold and not on the LCP path. */
+const DemoPortfolioGallery = nextDynamic(
+  () => import("@/components/site/demo-portfolio-gallery"),
+  { ssr: true }
+);
 import PricingTeaser from "@/components/site/pricing-teaser";
 import BrandSignature from "@/components/site/brand-signature";
 import SiteFooter from "@/components/site/site-footer";
@@ -14,8 +21,16 @@ import { Button } from "@/components/ui/button";
 import AdSenseSlot from "@/components/ads/adsense-slot";
 import SponsorGrid from "@/components/sponsors/sponsor-grid";
 import { TEXT_BEHIND_PRESETS } from "@/constants/text-behind-presets";
+import { JsonLd } from "@/components/seo/json-ld";
+import { buildPageMetadata, absoluteUrl } from "@/lib/seo/site";
+import {
+  faqPageJsonLd,
+  softwareApplicationJsonLd,
+} from "@/lib/seo/jsonld";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = buildPageMetadata("/");
 
 const steps = [
   {
@@ -60,8 +75,18 @@ const faqs = [
 ];
 
 export default function LandingPage() {
+  const faqLd = faqPageJsonLd(faqs);
   return (
     <div className="min-h-screen overflow-x-hidden">
+      <JsonLd
+        data={softwareApplicationJsonLd({
+          name: "Fayframe",
+          description:
+            "Browser-based Text Behind Image editor and free background remover with on-device subject separation.",
+          url: absoluteUrl("/"),
+        })}
+      />
+      {faqLd ? <JsonLd data={faqLd} /> : null}
       <SiteHeader />
 
       {/* Hero — two-column editorial composition */}

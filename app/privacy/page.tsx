@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/components/site/site-header";
 import SiteFooter from "@/components/site/site-footer";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy — Fayframe",
-  description:
-    "How Fayframe handles authentication, subscriptions, analytics, and on-device image processing.",
-  alternates: { canonical: `${getSiteUrl()}/privacy` },
-  robots: { index: true, follow: true },
-};
+export const metadata: Metadata = buildPageMetadata("/privacy");
 
 export default function PrivacyPage() {
   return (
@@ -70,7 +64,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           Vercel Analytics / Speed Insights may collect aggregated performance
-          metrics separately from GA4. Google AdSense advertising on Fayframe
+          metrics separately from GA4. Accepting analytics does not grant
+          Google advertising Consent Mode signals (ad_storage, ad_user_data,
+          ad_personalization). Google AdSense advertising on Fayframe
           remains disabled by default and is not enabled by analytics consent.
           When advertising is enabled in the future, a Display Ad unit may appear
           only on the homepage between the closing call-to-action and the brand

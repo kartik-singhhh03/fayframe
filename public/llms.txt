@@ -1,21 +1,33 @@
 # Fayframe
 
-> Browser-based Text Behind Image editor and Remove Background tool.
+> Browser-based Text Behind Image editor and free background remover for creators.
 
-## Primary tools
-- /text-behind-image — Product overview for text-behind-subject editing
-- /studio — Free Text Behind Image editor (noindex)
-- /remove-background — Standalone background remover with transparent export
-- /pricing — Free vs Pro (Dodo Payments)
+Fayframe helps people put editable typography behind a subject in a photo, and remove image backgrounds for transparent PNG/WebP exports. Subject separation runs on-device in the browser.
+
+## Main public pages
+- https://fayframe.com/ — Product homepage
+- https://fayframe.com/text-behind-image — Text Behind Image overview
+- https://fayframe.com/remove-background — Background remover (interactive tool + landing)
+- https://fayframe.com/transparent-background — Transparent PNG / WebP explainer
+- https://fayframe.com/pricing — Free vs Pro catalogue
+- https://fayframe.com/advertise — Sponsorship frames
 
 ## Guides
-- /how-to-use-text-behind-image
-- /how-to-remove-background
+- https://fayframe.com/how-to-use-text-behind-image
+- https://fayframe.com/how-to-remove-background
 
-## Company
-- /about
-- /contact
-- /privacy
-- /terms
+## Company & policy
+- https://fayframe.com/about
+- https://fayframe.com/contact — hello@fayframe.com
+- https://fayframe.com/privacy
+- https://fayframe.com/terms
 
-Processing note: subject segmentation runs on-device via @imgly/background-removal. Source photos are not uploaded for cutout.
+## Important limitations
+- Core editing works as a guest; Pro unlocks advanced refinement, premium styles, PDF/HD export.
+- Segmentation quality varies by photo; fine hair and busy backgrounds may need refinement.
+- Source photos are not sent to a paid cloud cutout API for subject separation.
+- /studio is the editor UI and is not intended as a search landing page.
+- Sponsorship placements are manually reviewed; impressions are not guaranteed.
+
+## Optional longer index
+- https://fayframe.com/llms-full.txt

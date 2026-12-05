@@ -12,6 +12,7 @@ import AnalyticsShell from "@/components/analytics/analytics-shell";
 import ConsentModeBootstrap from "@/components/analytics/consent-mode-bootstrap";
 import { getAdSenseConfig } from "@/lib/ads/adsense-config";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
+import { organizationJsonLd, websiteJsonLd } from "@/lib/seo/jsonld";
 import { JsonLd } from "@/components/seo/json-ld";
 
 /**
@@ -115,22 +116,8 @@ export default function RootLayout({
       <body className={`${display.variable} ${body.variable}`}>
         {/* beforeInteractive: Consent Mode default before any Google config */}
         <ConsentModeBootstrap />
-        <JsonLd
-          data={{
-            "@context": "https://schema.org",
-            "@type": "Organization",
-            name: SITE_NAME,
-            url: site,
-          }}
-        />
-        <JsonLd
-          data={{
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            name: SITE_NAME,
-            url: site,
-          }}
-        />
+        <JsonLd data={organizationJsonLd()} />
+        <JsonLd data={websiteJsonLd()} />
         <SupabaseProvider>
           <UserProvider>
             <ThemeProvider

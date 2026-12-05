@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "Sponsorship terms",
-};
+export const metadata: Metadata = buildPageMetadata("/advertise/terms");
 
 export default function AdvertiseTermsPage() {
   return (
@@ -28,9 +27,9 @@ export default function AdvertiseTermsPage() {
           <Link href="/advertise/refund-policy" className="underline">
             refund policy
           </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="underline">
-            privacy policy
+          and the{" "}
+          <Link href="/advertise" className="underline">
+            advertise overview
           </Link>
           .
         </p>

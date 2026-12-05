@@ -1,14 +1,9 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/components/site/site-header";
 import SiteFooter from "@/components/site/site-footer";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "Terms of Use — Fayframe",
-  description:
-    "Terms for using Fayframe’s text behind image and background remover tools.",
-  alternates: { canonical: `${getSiteUrl()}/terms` },
-};
+export const metadata: Metadata = buildPageMetadata("/terms");
 
 export default function TermsPage() {
   return (

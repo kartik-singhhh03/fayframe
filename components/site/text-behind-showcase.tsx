@@ -31,10 +31,9 @@ function ComparisonFrame({
               : ""
           }
           fill
-          unoptimized
           className="object-cover object-[center_20%]"
           sizes="(max-width: 768px) 90vw, 420px"
-          priority={mode === "before"}
+          loading="lazy"
         />
         {mode === "after" && (
           <>
@@ -42,13 +41,12 @@ function ComparisonFrame({
               CREATE
             </p>
             <Image
-              src="/demos/portrait-olive-cutout.png"
+              src="/demos/portrait-olive-cutout.webp"
               alt="Portrait with CREATE typography behind the subject"
               fill
-              unoptimized
               className="object-cover object-[center_20%]"
               sizes="(max-width: 768px) 90vw, 420px"
-              priority
+              loading="lazy"
             />
           </>
         )}

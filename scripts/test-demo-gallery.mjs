@@ -30,6 +30,14 @@ const included = [
   "05-create.webp",
   "06-explore-mountain.webp",
   "07-breathe.webp",
+  "create-confidence.webp",
+  "grow-among-greenery.webp",
+  "inspirational-latte.webp",
+  "make-it-urban.webp",
+];
+
+/** Masters kept on disk but not used as gallery `src`. */
+const masters = [
   "Create Confidence in the City-1.png",
   "Grow Among Greenery-3.png",
   "Inspirational Latte Still Life-2.png",
@@ -38,9 +46,11 @@ const included = [
 
 const excluded = [
   "hero-source-cream.png",
+  "hero-source-cream.webp",
   "hero-subject.png",
   "portrait-olive.jpg",
   "portrait-olive-cutout.png",
+  "portrait-olive-cutout.webp",
   "portrait-source.jpg",
   "portrait-cutout.png",
 ];
@@ -50,6 +60,14 @@ for (const file of included) {
   assert.equal(existsSync(full), true, `missing included demo: ${file}`);
   assert.ok(statSync(full).size > 1000, `tiny file: ${file}`);
   assert.match(manifest, new RegExp(file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+}
+
+for (const file of masters) {
+  assert.equal(existsSync(join(demosDir, file)), true, `missing master: ${file}`);
+  assert.doesNotMatch(
+    manifest,
+    new RegExp(`src:\\s*"/demos/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`)
+  );
 }
 
 for (const file of excluded) {

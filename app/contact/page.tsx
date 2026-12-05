@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/components/site/site-header";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "Contact Fayframe",
-  description: "Contact Fayframe for product, billing, and privacy questions.",
-  alternates: { canonical: `${getSiteUrl()}/contact` },
-};
+export const metadata: Metadata = buildPageMetadata("/contact");
 
 export default function ContactPage() {
   return (
@@ -19,7 +15,7 @@ export default function ContactPage() {
           <a className="underline" href="mailto:hello@fayframe.com">
             hello@fayframe.com
           </a>
-          . Replace this address with your production inbox before launch.
+          .
         </p>
       </section>
     </div>

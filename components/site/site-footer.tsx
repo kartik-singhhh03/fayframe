@@ -51,10 +51,13 @@ export default function SiteFooter() {
           </p>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <Link href="/studio">Text Behind</Link>
+          <Link href="/text-behind-image">Text Behind</Link>
           <Link href="/remove-background">Remove BG</Link>
+          <Link href="/transparent-background">Transparent PNG</Link>
+          <Link href="/how-to-use-text-behind-image">Guides</Link>
           <Link href="/advertise">Advertise</Link>
           <Link href="/pricing">Pricing</Link>
+          <Link href="/about">About</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
           <CookiePreferencesLink />

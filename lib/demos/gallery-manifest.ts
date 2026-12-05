@@ -61,6 +61,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     layoutSpan: "narrow",
     composition: "standalone",
     suitableForPortfolio: true,
+    /** Only the first gallery tile competes with hero LCP — keep priority sparse. */
     priority: true,
   },
   {
@@ -81,7 +82,6 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     layoutSpan: "mid",
     composition: "standalone",
     suitableForPortfolio: true,
-    priority: true,
   },
   {
     id: "cest-la-vie",
@@ -101,7 +101,6 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     layoutSpan: "mid",
     composition: "standalone",
     suitableForPortfolio: true,
-    priority: true,
   },
   {
     id: "explore-golden-hour",
@@ -181,7 +180,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
   },
   {
     id: "create-confidence",
-    src: "/demos/Create Confidence in the City-1.png",
+    src: "/demos/create-confidence.webp",
     title: "Create confidence",
     description:
       "A fashion-forward city portrait with monumental block typography wrapping the trench-coated subject.",
@@ -191,8 +190,8 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     alt: "City fashion portrait with large CREATE typography behind a subject in a trench coat",
     width: 1086,
     height: 1448,
-    format: "png",
-    bytes: 1_982_719,
+    format: "webp",
+    bytes: 69_264,
     aspectRatio: 0.75,
     layoutSpan: "feature",
     composition: "standalone",
@@ -200,7 +199,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
   },
   {
     id: "grow-greenery",
-    src: "/demos/Grow Among Greenery-3.png",
+    src: "/demos/grow-among-greenery.webp",
     title: "Grow",
     description:
       "A botanical still-life composition with oversized blue typography nested behind leafy foliage.",
@@ -210,8 +209,8 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     alt: "Potted plant still life with large blue GROW typography behind the leaves",
     width: 1086,
     height: 1448,
-    format: "png",
-    bytes: 2_052_995,
+    format: "webp",
+    bytes: 96_622,
     aspectRatio: 0.75,
     layoutSpan: "feature",
     composition: "standalone",
@@ -219,7 +218,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
   },
   {
     id: "inspire-latte",
-    src: "/demos/Inspirational Latte Still Life-2.png",
+    src: "/demos/inspirational-latte.webp",
     title: "Inspire",
     description:
       "A sunlit tabletop still life with classic serif typography layered behind a coffee mug.",
@@ -229,8 +228,8 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     alt: "Coffee still life with black serif INSPIRE typography behind the mug",
     width: 1086,
     height: 1448,
-    format: "png",
-    bytes: 2_113_410,
+    format: "webp",
+    bytes: 92_644,
     aspectRatio: 0.75,
     layoutSpan: "feature",
     composition: "standalone",
@@ -238,7 +237,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
   },
   {
     id: "make-it",
-    src: "/demos/Make It_ Urban Street Style-4.png",
+    src: "/demos/make-it-urban.webp",
     title: "Make it",
     description:
       "An urban street-style walk with stacked block typography reading as wall lettering behind the subject.",
@@ -248,8 +247,8 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     alt: "Urban street portrait with bold MAKE IT typography behind a walking subject",
     width: 1024,
     height: 1536,
-    format: "png",
-    bytes: 2_983_852,
+    format: "webp",
+    bytes: 211_856,
     aspectRatio: 0.667,
     layoutSpan: "narrow",
     composition: "standalone",
@@ -265,11 +264,31 @@ export const DEMO_EXCLUDED_ASSETS: readonly DemoExcludedAsset[] = [
   },
   {
     filename: "hero-source-cream.png",
-    reason: "Hero source photograph without finished typography layer.",
+    reason: "Original hero photograph; marketing uses hero-source-cream.webp.",
+  },
+  {
+    filename: "hero-source-cream.webp",
+    reason: "Homepage LCP hero photograph without finished typography layer.",
   },
   {
     filename: "hero-subject.png",
     reason: "Transparent hero cutout used in homepage layers, not a portfolio composition.",
+  },
+  {
+    filename: "Create Confidence in the City-1.png",
+    reason: "Original master; gallery serves create-confidence.webp.",
+  },
+  {
+    filename: "Grow Among Greenery-3.png",
+    reason: "Original master; gallery serves grow-among-greenery.webp.",
+  },
+  {
+    filename: "Inspirational Latte Still Life-2.png",
+    reason: "Original master; gallery serves inspirational-latte.webp.",
+  },
+  {
+    filename: "Make It_ Urban Street Style-4.png",
+    reason: "Original master; gallery serves make-it-urban.webp.",
   },
   {
     filename: "portrait-olive.jpg",
@@ -277,7 +296,11 @@ export const DEMO_EXCLUDED_ASSETS: readonly DemoExcludedAsset[] = [
   },
   {
     filename: "portrait-olive-cutout.png",
-    reason: "Cutout layer for before/after demos — not a finished composition.",
+    reason: "Original cutout master; marketing uses portrait-olive-cutout.webp.",
+  },
+  {
+    filename: "portrait-olive-cutout.webp",
+    reason: "Remove Background showcase cutout — not a finished typography composition.",
   },
   {
     filename: "portrait-source.jpg",
@@ -295,7 +318,7 @@ export const TRUE_DEPTH_DEMO: Pick<
   "id" | "src" | "alt" | "width" | "height" | "title"
 > = {
   id: "create-confidence",
-  src: "/demos/Create Confidence in the City-1.png",
+  src: "/demos/create-confidence.webp",
   alt: "Finished text-behind composition with CREATE typography behind a trench-coated subject",
   width: 1086,
   height: 1448,

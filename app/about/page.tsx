@@ -1,14 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/site/site-header";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "About Fayframe",
-  description:
-    "Fayframe builds focused creative tools: text behind image and background removal that run on-device in your browser.",
-  alternates: { canonical: `${getSiteUrl()}/about` },
-};
+export const metadata: Metadata = buildPageMetadata("/about");
 
 export default function AboutPage() {
   return (

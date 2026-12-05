@@ -4,14 +4,13 @@ import SiteHeader from "@/components/site/site-header";
 import SiteFooter from "@/components/site/site-footer";
 import AdvertiseClient from "@/components/sponsors/advertise-client";
 import { getSponsorContactEmail } from "@/lib/sponsors/pricing";
-import { getSiteUrl } from "@/lib/seo/site";
+import { buildPageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata("/advertise", {
   title: "Sponsor a spot on Fayframe",
   description:
     "Put your brand in front of creators using Fayframe’s free creative tools. Submit free — pay only after approval.",
-  alternates: { canonical: `${getSiteUrl()}/advertise` },
-};
+});
 
 export default function AdvertisePage() {
   const sponsorContactEmail = getSponsorContactEmail();

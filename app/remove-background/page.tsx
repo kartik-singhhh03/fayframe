@@ -4,26 +4,15 @@ import SiteHeader from "@/components/site/site-header";
 import SiteFooter from "@/components/site/site-footer";
 import RemoveBgClient from "@/components/remove-bg/remove-bg-client";
 import ToolSponsors from "@/components/sponsors/tool-sponsors";
-import { getSiteUrl } from "@/lib/seo/site";
+import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
+import {
+  breadcrumbJsonLd,
+  faqPageJsonLd,
+  softwareApplicationJsonLd,
+} from "@/lib/seo/jsonld";
 
-const title = "Free Background Remover Online — Transparent PNG";
-const description =
-  "Remove image backgrounds online with Fayframe. Separate people and objects, preview transparent backgrounds, refine edges and download PNG or WebP images.";
-
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: `${getSiteUrl()}/remove-background` },
-  openGraph: {
-    title,
-    description,
-    url: `${getSiteUrl()}/remove-background`,
-    type: "website",
-    siteName: "Fayframe",
-  },
-  twitter: { card: "summary_large_image", title, description },
-};
+export const metadata: Metadata = buildPageMetadata("/remove-background");
 
 const faqs = [
   {
@@ -45,36 +34,25 @@ const faqs = [
 ];
 
 export default function RemoveBackgroundPage() {
+  const faqLd = faqPageJsonLd(faqs);
   return (
     <div className="min-h-screen">
       <SiteHeader />
       <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "SoftwareApplication",
-          name: "Fayframe Remove Background",
-          applicationCategory: "MultimediaApplication",
-          operatingSystem: "Web",
-          offers: {
-            "@type": "Offer",
-            price: "0",
-            priceCurrency: "USD",
-          },
-          description,
-          url: `${getSiteUrl()}/remove-background`,
-        }}
+        data={breadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Remove Background", path: "/remove-background" },
+        ])}
       />
       <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: faqs.map((f) => ({
-            "@type": "Question",
-            name: f.q,
-            acceptedAnswer: { "@type": "Answer", text: f.a },
-          })),
-        }}
+        data={softwareApplicationJsonLd({
+          name: "Fayframe Remove Background",
+          description:
+            "Remove image backgrounds online with on-device subject detection and transparent PNG/WebP export.",
+          url: absoluteUrl("/remove-background"),
+        })}
       />
+      {faqLd ? <JsonLd data={faqLd} /> : null}
 
       <section className="ff-section">
         <nav className="mb-4 text-sm text-muted-foreground" aria-label="Breadcrumb">
