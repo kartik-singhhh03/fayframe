@@ -30,6 +30,8 @@ Development: leave `NEXT_PUBLIC_GA_ENABLED=false` or use a separate Debug/dev st
 
 Redeploy after changing `NEXT_PUBLIC_*` values.
 
+If the Vercel CLI is not authenticated on the deploying machine, set these in the Vercel Dashboard → Project → Settings → Environment Variables (Production + Preview, Config type), then redeploy.
+
 ## 4. GA4 API secret (optional — purchase MP only)
 
 Only if server-side verified `purchase` events are enabled later:

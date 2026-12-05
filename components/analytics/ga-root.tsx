@@ -13,7 +13,8 @@ import { toGtagConsent } from "@/lib/analytics/consent";
 import { trackPageView } from "@/lib/analytics/track";
 
 /**
- * Loads gtag only after analytics consent. No cookieless pings before choice.
+ * Loads gtag.js only after analytics consent.
+ * Consent Mode default is set earlier by ConsentModeBootstrap (beforeInteractive).
  */
 export default function GaRoot() {
   const { consent } = useConsent();
@@ -21,6 +22,7 @@ export default function GaRoot() {
   const searchParams = useSearchParams();
   const measurementId = getGaMeasurementId();
   const loadedRef = useRef(false);
+  const configuredRef = useRef(false);
   const lastPathRef = useRef("");
 
   const shouldLoad =
@@ -30,6 +32,7 @@ export default function GaRoot() {
     Boolean(measurementId) &&
     !isAnalyticsExcludedPath(pathname);
 
+  // Keep gtag consent state in sync with banner / preferences (update only).
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.dataLayer = window.dataLayer || [];
@@ -38,26 +41,13 @@ export default function GaRoot() {
         window.dataLayer?.push(args);
       };
     }
-    // Defaults denied until/unless analytics is granted (Basic Consent Mode).
-    window.gtag("consent", "default", {
-      analytics_storage: "denied",
-      ad_storage: "denied",
-      ad_user_data: "denied",
-      ad_personalization: "denied",
-      wait_for_update: 500,
-    });
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.gtag !== "function") {
-      return;
-    }
     window.gtag("consent", "update", toGtagConsent(consent));
   }, [consent]);
 
+  // SPA route changes after GA is configured.
   useEffect(() => {
     if (!shouldLoad || !measurementId) return;
-    if (!loadedRef.current) return;
+    if (!loadedRef.current || !configuredRef.current) return;
     const search = searchParams?.toString()
       ? `?${searchParams.toString()}`
       : "";
@@ -67,30 +57,47 @@ export default function GaRoot() {
     trackPageView(pathname, search);
   }, [shouldLoad, measurementId, pathname, searchParams]);
 
+  // Withdrawal: stop treating the library as active for SPA pageviews.
+  useEffect(() => {
+    if (shouldLoad) return;
+    loadedRef.current = false;
+    configuredRef.current = false;
+    lastPathRef.current = "";
+  }, [shouldLoad]);
+
   if (!shouldLoad || !measurementId) return null;
 
   return (
-    <>
-      <Script
-        id="ga4-gtag"
-        src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
-        strategy="afterInteractive"
-        onLoad={() => {
-          loadedRef.current = true;
-          if (typeof window.gtag !== "function") return;
-          window.gtag("js", new Date());
-          window.gtag("consent", "update", toGtagConsent(consent));
+    <Script
+      id="ga4-gtag"
+      src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`}
+      strategy="afterInteractive"
+      onLoad={() => {
+        if (!measurementId) return;
+        loadedRef.current = true;
+        window.dataLayer = window.dataLayer || [];
+        if (typeof window.gtag !== "function") {
+          window.gtag = function gtag(...args: unknown[]) {
+            window.dataLayer?.push(args);
+          };
+        }
+        // Re-assert update from stored/banner state before config.
+        window.gtag("consent", "update", toGtagConsent(consent));
+        window.gtag("js", new Date());
+        if (!configuredRef.current) {
           window.gtag("config", measurementId, {
             anonymize_ip: true,
             send_page_view: false,
           });
-          const search = searchParams?.toString()
-            ? `?${searchParams.toString()}`
-            : "";
-          lastPathRef.current = `${pathname}${search}`;
-          trackPageView(pathname, search);
-        }}
-      />
-    </>
+          configuredRef.current = true;
+        }
+        const search = searchParams?.toString()
+          ? `?${searchParams.toString()}`
+          : "";
+        const key = `${pathname}${search}`;
+        lastPathRef.current = key;
+        trackPageView(pathname, search);
+      }}
+    />
   );
 }

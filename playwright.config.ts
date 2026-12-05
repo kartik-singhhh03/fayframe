@@ -30,5 +30,12 @@ export default defineConfig({
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
+        env: {
+          ...process.env,
+          // Ensure consent/e2e coverage even if .env.local is incomplete.
+          NEXT_PUBLIC_GA_ENABLED: "true",
+          NEXT_PUBLIC_GA_MEASUREMENT_ID:
+            process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "G-DY9S0WD31Q",
+        },
       },
 });

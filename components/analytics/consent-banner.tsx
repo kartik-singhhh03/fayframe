@@ -51,8 +51,9 @@ export default function ConsentBanner() {
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Fayframe uses essential storage to operate. With your permission,
               Google Analytics helps us understand how people use our creative
-              tools and improve your experience. Free tools work without
-              analytics. See our{" "}
+              tools and improve your experience. &quot;Accept all&quot; enables
+              analytics only — advertising storage stays off unless you opt in
+              under Customize. Free tools work without analytics. See our{" "}
               <Link href="/privacy" className="underline underline-offset-2">
                 Privacy Policy
               </Link>

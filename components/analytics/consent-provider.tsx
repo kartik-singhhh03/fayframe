@@ -34,7 +34,9 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
   const [preferencesOpen, setPreferencesOpen] = useState(false);
 
   useEffect(() => {
-    setConsent(readConsent());
+    // Restore saved preference immediately after mount (SSR stays denied/undecided).
+    const stored = readConsent();
+    setConsent(stored);
     setHydrated(true);
     const onChange = (e: Event) => {
       const detail = (e as CustomEvent<ConsentRecord>).detail;
@@ -47,9 +49,10 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const acceptAll = useCallback(() => {
-    // Accept all optional categories. AdSense remains separately gated off.
+    // Banner "Accept all" grants analytics only. Advertising stays denied
+    // unless the visitor opts in via Customize (AdSense remains gated off).
     setConsent(
-      writeConsent({ analytics: true, advertising: true, decided: true })
+      writeConsent({ analytics: true, advertising: false, decided: true })
     );
     setPreferencesOpen(false);
   }, []);

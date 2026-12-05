@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "@/components/theme-provider";
 import AdSenseScript from "@/components/ads/adsense-script";
 import AnalyticsShell from "@/components/analytics/analytics-shell";
+import ConsentModeBootstrap from "@/components/analytics/consent-mode-bootstrap";
 import { getAdSenseConfig } from "@/lib/ads/adsense-config";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -112,6 +113,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${display.variable} ${body.variable}`}>
+        {/* beforeInteractive: Consent Mode default before any Google config */}
+        <ConsentModeBootstrap />
         <JsonLd
           data={{
             "@context": "https://schema.org",
