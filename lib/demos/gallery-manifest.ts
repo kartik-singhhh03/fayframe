@@ -52,7 +52,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     typographyNote:
       "The word Wander runs vertically so jacket, hair, and bag overlap the letterforms, keeping the type in true depth.",
     category: "Street photography",
-    alt: "Night street portrait with the word Wander layered vertically behind the subject",
+    alt: "Night street portrait with vertical Wander typography placed behind the subject for a text-behind-image effect",
     width: 517,
     height: 969,
     format: "webp",
@@ -73,7 +73,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     typographyNote:
       "Mint script spelling nature sits behind the seated subject while remaining in front of distant plants and glass structure.",
     category: "Nature",
-    alt: "Greenhouse portrait with mint script typography reading nature behind the subject",
+    alt: "Greenhouse portrait with mint nature script layered behind the seated subject",
     width: 476,
     height: 556,
     format: "webp",
@@ -92,7 +92,7 @@ export const DEMO_GALLERY_ITEMS: readonly DemoGalleryItem[] = [
     typographyNote:
       "Soft white script for c'est la vie peeks around shoulders and sunglasses without covering the face.",
     category: "Lifestyle",
-    alt: "Café portrait with delicate white script reading c'est la vie behind the subject",
+    alt: "Café portrait with delicate white c'est la vie script layered behind sunglasses and shoulders",
     width: 439,
     height: 556,
     format: "webp",
@@ -319,7 +319,7 @@ export const TRUE_DEPTH_DEMO: Pick<
 > = {
   id: "create-confidence",
   src: "/demos/create-confidence.webp",
-  alt: "Finished text-behind composition with CREATE typography behind a trench-coated subject",
+  alt: "Fashion city portrait with monumental white CREATE typography layered behind a trench-coated subject",
   width: 1086,
   height: 1448,
   title: "Create confidence",

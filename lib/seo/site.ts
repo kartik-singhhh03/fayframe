@@ -190,7 +190,14 @@ export function buildPageMetadata(path: string, overrides?: Partial<Metadata>): 
     title,
     description,
     alternates: { canonical: url },
-    robots: { index: true, follow: true },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+      },
+    },
     openGraph: {
       type: "website",
       siteName: SITE_NAME,

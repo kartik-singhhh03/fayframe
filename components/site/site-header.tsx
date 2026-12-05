@@ -50,7 +50,12 @@ export default function SiteHeader() {
         className={`ff-header-shell${scrolled || open ? " is-scrolled" : ""}`}
       >
         <div className="ff-header">
-          <Link href="/" className="ff-brand" onClick={() => setOpen(false)}>
+          <Link
+            href="/"
+            className="ff-brand"
+            aria-label="Fayframe home"
+            onClick={() => setOpen(false)}
+          >
             <BrandLogo variant="auto" size="md" />
           </Link>
           <nav className="ff-nav" aria-label="Primary">

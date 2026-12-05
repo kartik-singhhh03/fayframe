@@ -48,6 +48,15 @@ const adsense = getAdSenseConfig();
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
+  // Public default. Private layouts (/studio, /account, /advertise/pay) override to noindex.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+    },
+  },
   title: {
     default: `${SITE_NAME} — Text Behind Image & Free Background Remover`,
     template: `%s | ${SITE_NAME}`,
@@ -55,10 +64,14 @@ export const metadata: Metadata = {
   description:
     "Put bold text behind anyone and wipe backgrounds clean — free online. On-device cutouts, editable typography, transparent PNG/WebP export.",
   applicationName: SITE_NAME,
+  alternates: {
+    canonical: site,
+  },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
     locale: "en_US",
+    url: site,
     images: [
       {
         url: "/og-image.png",

@@ -15,7 +15,8 @@ export const STUDIO_SAMPLES: SampleImage[] = [
   {
     id: "portrait",
     label: "Portrait",
-    description: "Smiling portrait — classic text-behind subject",
+    description:
+      "Smiling close-up portrait sample for placing typography behind the subject",
     src: "/demos/portrait-source.jpg",
     cutoutSrc: "/demos/portrait-cutout.png",
     credit: "Photo © Michael Dam / Unsplash License",
@@ -26,7 +27,8 @@ export const REMOVE_BG_SAMPLES: SampleImage[] = [
   {
     id: "portrait",
     label: "Portrait",
-    description: "Person with soft hair edges",
+    description:
+      "Portrait sample with soft hair edges for transparent background removal",
     src: "/demos/portrait-source.jpg",
     cutoutSrc: "/demos/portrait-cutout.png",
     credit: "Photo © Michael Dam / Unsplash License",

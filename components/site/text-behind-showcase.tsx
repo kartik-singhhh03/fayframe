@@ -27,7 +27,7 @@ function ComparisonFrame({
           src="/demos/portrait-olive.jpg"
           alt={
             mode === "before"
-              ? "Original portrait before typography"
+              ? "Outdoor portrait before text-behind-image editing"
               : ""
           }
           fill
@@ -42,7 +42,7 @@ function ComparisonFrame({
             </p>
             <Image
               src="/demos/portrait-olive-cutout.webp"
-              alt="Portrait with CREATE typography behind the subject"
+              alt="Outdoor portrait with bold CREATE typography placed behind the subject"
               fill
               className="object-cover object-[center_20%]"
               sizes="(max-width: 768px) 90vw, 420px"

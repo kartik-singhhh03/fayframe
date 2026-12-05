@@ -101,7 +101,7 @@ export function RemoveBgShowcase() {
             <div className="ff-product-frame">
               <Image
                 src="/demos/portrait-olive.jpg"
-                alt="Original photo before background removal"
+                alt="Original outdoor portrait before background removal, person standing against a soft blurred backdrop"
                 fill
                 className="object-cover object-[center_18%]"
                 sizes="(max-width: 900px) 45vw, 28vw"
@@ -123,7 +123,7 @@ export function RemoveBgShowcase() {
             >
               <Image
                 src="/demos/portrait-olive-cutout.webp"
-                alt="Transparent PNG cutout on checkerboard preview"
+                alt="Portrait subject isolated on a transparent checkerboard background after Fayframe background removal"
                 fill
                 className="object-contain p-3"
                 sizes="(max-width: 900px) 45vw, 28vw"

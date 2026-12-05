@@ -3,14 +3,14 @@ import Image from "next/image";
 /**
  * Static marketing hero composition.
  * Subject: optimized WebP derived from hero-source-cream.png (LCP candidate).
- * Decorative type is aria-hidden; SEO headline stays in the left column.
+ * Decorative orbits/sparks stay aria-hidden; the subject photo is informative.
  */
 export default function HeroVisual() {
   return (
-    <div className="ff-hero-visual" aria-hidden="true">
-      <div className="ff-hero-visual-glow" />
+    <div className="ff-hero-visual">
+      <div className="ff-hero-visual-glow" aria-hidden="true" />
 
-      <div className="ff-hero-decorations">
+      <div className="ff-hero-decorations" aria-hidden="true">
         <svg
           className="ff-hero-orbit"
           viewBox="0 0 400 480"
@@ -41,7 +41,7 @@ export default function HeroVisual() {
         <span className="ff-hero-spark ff-hero-spark-c" />
       </div>
 
-      <p className="ff-hero-display-type">
+      <p className="ff-hero-display-type" aria-hidden="true">
         Behind
         <br />
         you.
@@ -50,7 +50,7 @@ export default function HeroVisual() {
       <div className="ff-hero-subject">
         <Image
           src="/demos/hero-source-cream.webp"
-          alt=""
+          alt="Studio portrait of a woman in a cream knit sweater with bold Behind you typography layered behind her hair and shoulders"
           width={1024}
           height={1200}
           priority
@@ -60,7 +60,7 @@ export default function HeroVisual() {
         />
       </div>
 
-      <div className="ff-hero-foreground-details">
+      <div className="ff-hero-foreground-details" aria-hidden="true">
         <span className="ff-hero-spark ff-hero-spark-d" />
       </div>
     </div>

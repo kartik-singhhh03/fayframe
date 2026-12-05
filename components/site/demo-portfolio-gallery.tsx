@@ -196,8 +196,8 @@ export default function DemoPortfolioGallery() {
                         height={item.height}
                         className="ff-pg-img"
                         sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 28vw"
-                        priority={Boolean(item.priority) && index < 3}
-                        loading={item.priority && index < 3 ? "eager" : "lazy"}
+                        priority={Boolean(item.priority)}
+                        loading={item.priority ? "eager" : "lazy"}
                         draggable={false}
                         onContextMenu={protectArtwork}
                         onDragStart={protectArtwork}

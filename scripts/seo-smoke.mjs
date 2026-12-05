@@ -83,10 +83,24 @@ assert.match(layoutTs, /organizationJsonLd/);
 assert.match(layoutTs, /websiteJsonLd/);
 assert.match(layoutTs, /lang="en"/);
 
-// Studio noindex, follow
+// Public default indexable; private layouts noindex
+assert.match(layoutTs, /robots:\s*\{[\s\S]*index:\s*true/);
+assert.match(layoutTs, /alternates:\s*\{[\s\S]*canonical:\s*site/);
+assert.match(siteTs, /index:\s*true/);
+assert.match(siteTs, /googleBot:\s*\{[\s\S]*index:\s*true/);
+assert.match(read("app/page.tsx"), /buildPageMetadata\("\/"\)/);
+
+// Studio / account / pay / status noindex, follow policy
 assert.match(studioLayout, /index:\s*false/);
 assert.match(studioLayout, /follow:\s*true/);
 assert.match(accountLayout, /index:\s*false/);
+assert.match(read("app/advertise/pay/layout.tsx"), /index:\s*false/);
+assert.match(read("app/advertise/status/layout.tsx"), /index:\s*false/);
+
+// Canonical host helpers always HTTPS production origin
+assert.match(read("lib/app-base-url.ts"), /https:\/\/fayframe\.com/);
+assert.match(read("vercel.json"), /www\.fayframe\.com/);
+assert.match(read("vercel.json"), /"permanent":\s*true/);
 
 // Pricing metadata via layout (page is client)
 assert.match(read("app/pricing/layout.tsx"), /buildPageMetadata\("\/pricing"\)/);

@@ -3,6 +3,14 @@
   "framework": "nextjs",
   "regions": ["iad1"],
   "installCommand": "npm install --onnxruntime-node-install-cuda=skip",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.fayframe.com" }],
+      "destination": "https://fayframe.com/:path*",
+      "permanent": true
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/housekeeping",
