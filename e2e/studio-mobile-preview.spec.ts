@@ -8,7 +8,8 @@ async function seedConsent(page: import("@playwright/test").Page) {
         decided: true,
         analytics: false,
         advertising: false,
-        updatedAt: Date.now(),
+        version: 2,
+        updatedAt: new Date().toISOString(),
       })
     );
   });
@@ -76,6 +77,7 @@ for (const vp of VIEWPORTS) {
         childHeight: childCs?.height,
         childRect: child?.getBoundingClientRect().toJSON(),
         imgCount: el.querySelectorAll("img").length,
+        canvasCount: el.querySelectorAll("canvas").length,
         previewState: el.getAttribute("data-preview-state"),
       };
     });
@@ -86,7 +88,7 @@ for (const vp of VIEWPORTS) {
       );
     }
 
-    const media = wrap.locator("img").first();
+    const media = wrap.locator("canvas").first();
     await expect(media).toBeVisible({ timeout: 30000 });
   });
 }

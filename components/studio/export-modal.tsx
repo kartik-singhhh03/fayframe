@@ -19,6 +19,7 @@ import {
   type ExportFormat,
   type ExportSize,
 } from "@/lib/editor/export";
+import { captureCompositionSnapshot } from "@/lib/editor/compose";
 import type { ImageViewport, TextSet } from "@/lib/editor/types";
 import { maxFreeExportEdge } from "@/lib/billing/features";
 import { track } from "@/lib/analytics/track";
@@ -119,6 +120,15 @@ export default function ExportModal({
         );
       }
 
+      // Freeze the live editor state at click — never export a stale closure.
+      const snapshot = captureCompositionSnapshot({
+        backgroundSrc,
+        foregroundSrc,
+        textSets,
+        viewport,
+      });
+      const expectedText = snapshot.textSets.map((t) => t.text).join("\n");
+
       const result = await exportTextBehind({
         canvas: liveCanvas,
         backgroundSrc,
@@ -130,10 +140,22 @@ export default function ExportModal({
         viewport,
         customWidth: customW,
         customHeight: customH,
+        snapshot,
+        fitMode: "contain",
         onProgress: setProgress,
       });
+
+      if (result.textFingerprint !== snapshot.textSets.map((t) => `${t.id}:${t.text}`).join("|")) {
+        throw new Error(
+          "Export used a different text layer than the editor. Close Export and try again."
+        );
+      }
+      void expectedText;
+
       setBytes(result.bytes);
-      setProgress("Downloading…");
+      setProgress(
+        `Downloading ${result.width}×${result.height}…`
+      );
       downloadExport(result.dataUrl, result.filename);
       onPrefsChange?.({ sizeId, format });
       setProgress("Done");

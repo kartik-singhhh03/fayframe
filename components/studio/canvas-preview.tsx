@@ -1,122 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { ReloadIcon } from "@radix-ui/react-icons";
-import { viewportCssFilter } from "@/lib/editor/compose";
 import {
-  ensureFontLoaded,
-  quoteFontFamily,
-} from "@/lib/editor/font-loader";
+  captureCompositionSnapshot,
+  renderComposition,
+} from "@/lib/editor/compose";
 import { registerDecodedImage } from "@/lib/editor/image-source";
 import { useScene } from "@/lib/editor/scene-context";
-import type { TextSet } from "@/lib/editor/types";
 import { cn } from "@/lib/utils";
 
-function TextLayerPreview({
-  textSet,
-  fontEpoch,
-}: {
-  textSet: TextSet;
-  fontEpoch: number;
-}) {
-  if (textSet.visible === false) return null;
-  const z = (textSet.depth || "behind") === "front" ? 5 : 2;
-  return (
-    <div
-      key={`${textSet.id}-${textSet.fontFamily}-${fontEpoch}`}
-      data-font-family={textSet.fontFamily}
-      style={{
-        position: "absolute",
-        top: `${50 - textSet.top}%`,
-        left: `${textSet.left + 50}%`,
-        transform: `
-          translate(-50%, -50%)
-          rotate(${textSet.rotation}deg)
-          perspective(1000px)
-          rotateX(${textSet.tiltX}deg)
-          rotateY(${textSet.tiltY}deg)
-        `,
-        color: textSet.color,
-        textAlign: textSet.textAlign || "center",
-        fontSize: `clamp(1.25rem, ${textSet.fontSize * 0.12}vw, ${textSet.fontSize}px)`,
-        fontWeight: textSet.fontWeight,
-        fontFamily: `${quoteFontFamily(textSet.fontFamily)}, sans-serif`,
-        opacity: textSet.opacity,
-        letterSpacing: `${textSet.letterSpacing}px`,
-        lineHeight: textSet.lineHeight || 1.05,
-        whiteSpace: "pre-wrap",
-        WebkitTextStroke:
-          textSet.strokeWidth > 0
-            ? `${textSet.strokeWidth}px ${textSet.strokeColor}`
-            : undefined,
-        textShadow:
-          textSet.shadowSize > 0
-            ? `0 ${textSet.shadowSize}px ${textSet.shadowSize * 2}px ${textSet.shadowColor}`
-            : undefined,
-        transformStyle: "preserve-3d",
-        zIndex: z,
-        maxWidth: "92%",
-        pointerEvents: "none",
-      }}
-    >
-      {textSet.text}
-    </div>
-  );
-}
+/** Live preview max edge — same renderer as export, lower backing store. */
+const PREVIEW_MAX_EDGE = 1280;
 
-/** Prefer native <img> for blob/data URLs — more reliable on Android Chrome. */
-function PreviewImage({
-  src,
-  alt,
-  zIndex,
-}: {
-  src: string;
-  alt: string;
-  zIndex?: number;
-}) {
-  const local = src.startsWith("blob:") || src.startsWith("data:");
-  const onDecoded = (el: HTMLImageElement | null) => {
-    if (!el) return;
-    // Register as soon as the element is mounted if already complete,
-    // and again on load — export reuses this decoded drawable.
-    const register = () => {
-      if (el.naturalWidth || el.width) {
-        registerDecodedImage(src, el);
-      }
-    };
-    if (el.complete) register();
-  };
-
-  if (local) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        ref={onDecoded}
-        src={src}
-        alt={alt}
-        className="absolute inset-0 h-full w-full object-contain"
-        style={zIndex != null ? { zIndex } : undefined}
-        draggable={false}
-        onLoad={(e) => registerDecodedImage(src, e.currentTarget)}
-      />
-    );
-  }
-  return (
-    <Image
-      src={src}
-      alt={alt}
-      fill
-      className="object-contain"
-      style={zIndex != null ? { zIndex } : undefined}
-      unoptimized
-      priority
-      sizes="(max-width: 768px) 100vw, 60vw"
-      onLoadingComplete={(img) => registerDecodedImage(src, img)}
-    />
-  );
-}
-
+/**
+ * Canvas preview — uses the same `renderComposition` pipeline as export so
+ * typography, crop, zoom and layer order stay pixel-consistent.
+ */
 export default function CanvasPreview({
   className,
   fillHeight = false,
@@ -133,31 +33,19 @@ export default function CanvasPreview({
     imageViewport,
     showBefore,
   } = state;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [aspect, setAspect] = useState(1);
+  const [renderError, setRenderError] = useState(false);
   const [fontEpoch, setFontEpoch] = useState(0);
-  const [imgError, setImgError] = useState(false);
+  const renderGen = useRef(0);
+
   const fontKey = textSets
     .map((t) => `${t.id}:${t.fontFamily}:${t.fontWeight}`)
     .join("|");
 
   useEffect(() => {
-    setImgError(false);
+    setRenderError(false);
   }, [selectedImage]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const families = Array.from(
-      new Set(textSets.map((t) => t.fontFamily).filter(Boolean))
-    );
-    if (!families.length) return;
-    void (async () => {
-      await Promise.all(families.map((f) => ensureFontLoaded(f)));
-      if (!cancelled) setFontEpoch((n) => n + 1);
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontKey]);
 
   useEffect(() => {
     const onReady = () => setFontEpoch((n) => n + 1);
@@ -165,23 +53,95 @@ export default function CanvasPreview({
     return () => window.removeEventListener("ff-font-ready", onReady);
   }, []);
 
+  useEffect(() => {
+    if (!selectedImage) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const gen = ++renderGen.current;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const snapshot = captureCompositionSnapshot({
+            backgroundSrc: selectedImage,
+            foregroundSrc:
+              isImageSetupDone && !showBefore ? activeForegroundUrl : null,
+            textSets: isImageSetupDone && !showBefore ? textSets : [],
+            viewport: imageViewport,
+            showBefore,
+          });
+          const result = await renderComposition(snapshot, canvas, {
+            maxEdge: PREVIEW_MAX_EDGE,
+          });
+          if (cancelled || gen !== renderGen.current) return;
+          if (result.width > 0 && result.height > 0) {
+            setAspect(result.width / result.height);
+          }
+          setRenderError(false);
+        } catch (err) {
+          if (cancelled || gen !== renderGen.current) return;
+          setRenderError(true);
+          if (process.env.NODE_ENV !== "production") {
+            console.warn("[fayframe preview]", err);
+          }
+        }
+      })();
+    }, 48);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    selectedImage,
+    activeForegroundUrl,
+    isImageSetupDone,
+    textSets,
+    imageViewport,
+    showBefore,
+    fontEpoch,
+    fontKey,
+  ]);
+
+  // Keep decoded-element registry warm for export reuse (hidden probe img).
+  useEffect(() => {
+    if (!selectedImage) return;
+    if (!(selectedImage.startsWith("blob:") || selectedImage.startsWith("data:"))) {
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => registerDecodedImage(selectedImage, img);
+    img.src = selectedImage;
+    return () => {
+      img.onload = null;
+    };
+  }, [selectedImage]);
+
+  useEffect(() => {
+    if (!activeForegroundUrl) return;
+    if (
+      !(
+        activeForegroundUrl.startsWith("blob:") ||
+        activeForegroundUrl.startsWith("data:")
+      )
+    ) {
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => registerDecodedImage(activeForegroundUrl, img);
+    img.src = activeForegroundUrl;
+    return () => {
+      img.onload = null;
+    };
+  }, [activeForegroundUrl]);
+
   if (!selectedImage) {
     return null;
   }
 
-  const behind = textSets
-    .filter((t) => (t.depth || "behind") === "behind")
-    .slice()
-    .sort((a, b) => (a.zIndex || a.id) - (b.zIndex || b.id));
-  const front = textSets
-    .filter((t) => t.depth === "front")
-    .slice()
-    .sort((a, b) => (a.zIndex || a.id) - (b.zIndex || b.id));
-  const vp = imageViewport;
-  const showLayers = isImageSetupDone && !showBefore;
-  const filterCss = viewportCssFilter(vp);
-
-  const detecting = Boolean(selectedImage) && (isProcessing || !isImageSetupDone);
+  const detecting =
+    Boolean(selectedImage) && (isProcessing || !isImageSetupDone);
 
   return (
     <div
@@ -191,63 +151,29 @@ export default function CanvasPreview({
         className
       )}
       data-preview-state={
-        detecting ? "detecting" : showLayers ? "composed" : "image-ready"
+        detecting ? "detecting" : isImageSetupDone ? "composed" : "image-ready"
       }
-      /* Hard floor — defeats flex/percentage collapse on Android Chrome. */
       style={{ minHeight: 240 }}
     >
-      {/* Always reserve aspect-ratio space — never collapse to 0 on mobile. */}
       <div
         className="relative mx-auto w-full min-h-[240px] sm:min-h-[320px]"
         style={{
-          aspectRatio: "1 / 1",
+          aspectRatio: `${aspect}`,
           maxHeight: fillHeight ? "min(58dvh, 560px)" : "min(62dvh, 640px)",
           width: "100%",
-          clipPath: `inset(${vp.cropTop * 100}% ${vp.cropRight * 100}% ${vp.cropBottom * 100}% ${vp.cropLeft * 100}%)`,
         }}
       >
-        <div
-          className="absolute inset-0"
-          style={{
-            transform: `translate(${vp.offsetX}%, ${vp.offsetY}%) rotate(${vp.rotation || 0}deg) scale(${vp.zoom * (vp.flipH ? -1 : 1)}, ${vp.zoom * (vp.flipV ? -1 : 1)})`,
-            transformOrigin: "center center",
-            filter: filterCss,
-          }}
-          onErrorCapture={() => setImgError(true)}
-        >
-          <PreviewImage src={selectedImage} alt="Original" />
-
-          {showLayers &&
-            behind.map((textSet) => (
-              <TextLayerPreview
-                key={textSet.id}
-                textSet={textSet}
-                fontEpoch={fontEpoch}
-              />
-            ))}
-
-          {activeForegroundUrl && showLayers && (
-            <PreviewImage
-              src={activeForegroundUrl}
-              alt="Subject cutout"
-              zIndex={4}
-            />
-          )}
-
-          {showLayers &&
-            front.map((textSet) => (
-              <TextLayerPreview
-                key={textSet.id}
-                textSet={textSet}
-                fontEpoch={fontEpoch}
-              />
-            ))}
-        </div>
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 h-full w-full object-contain"
+          aria-label="Composition preview"
+        />
       </div>
 
-      {imgError && (
+      {renderError && (
         <p className="px-3 py-2 text-center text-xs text-destructive">
-          Preview could not display this photo. Try re-uploading as JPG or PNG.
+          Preview could not render this composition. Try re-uploading as JPG or
+          PNG.
         </p>
       )}
 

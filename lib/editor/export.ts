@@ -1,8 +1,17 @@
 import { jsPDF } from "jspdf";
-import { composeScene, triggerDownload } from "./compose";
+import {
+  captureCompositionSnapshot,
+  renderComposition,
+  triggerDownload,
+  type CompositionSnapshot,
+} from "./compose";
 import type { ImageViewport, TextSet } from "./types";
-import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 import { logExportDiag } from "./image-source";
+import {
+  fitSourceToDest,
+  resolveExportDimensions,
+  type FitMode,
+} from "./composition-geometry";
 
 export type ExportFormat =
   | "image/png"
@@ -145,8 +154,8 @@ export function formatBytes(bytes: number) {
 }
 
 /**
- * Compose Text Behind at full photo resolution, then letterbox/cover into
- * the requested export size. Preview and export share composeScene().
+ * Compose Text Behind from an immutable snapshot, then FIT (contain) into the
+ * requested export size. Preview uses the same renderComposition().
  */
 export async function exportTextBehind(options: {
   canvas: HTMLCanvasElement;
@@ -159,43 +168,59 @@ export async function exportTextBehind(options: {
   viewport?: ImageViewport;
   customWidth?: number;
   customHeight?: number;
+  /** Prefer passing a snapshot captured at Download click. */
+  snapshot?: CompositionSnapshot;
+  /** Default contain — never silent zoom/crop. */
+  fitMode?: FitMode;
   onProgress?: (phase: string) => void;
-}): Promise<{ dataUrl: string; filename: string; bytes: number }> {
+}): Promise<{
+  dataUrl: string;
+  filename: string;
+  bytes: number;
+  width: number;
+  height: number;
+  revision: number;
+  textFingerprint: string;
+}> {
+  const snapshot =
+    options.snapshot ||
+    captureCompositionSnapshot({
+      backgroundSrc: options.backgroundSrc,
+      foregroundSrc: options.foregroundSrc,
+      textSets: options.textSets,
+      viewport: options.viewport,
+    });
+
+  const textFingerprint = snapshot.textSets
+    .map((t) => `${t.id}:${t.text}`)
+    .join("|");
+
   options.onProgress?.("Waiting for fonts…");
   try {
     const { ensureFontsLoaded } = await import("@/lib/editor/font-loader");
     await ensureFontsLoaded(
-      options.textSets.map((t) => t.fontFamily),
+      snapshot.textSets.map((t) => t.fontFamily),
       { weight: 700, sizePx: 96 }
     );
     if (typeof document !== "undefined" && "fonts" in document) {
       await document.fonts.ready;
     }
   } catch {
-    /* composeScene also ensures fonts; continue best-effort */
+    /* renderComposition also ensures fonts */
   }
 
   if (!options.canvas) {
     throw new Error("Export canvas is not ready. Close the dialog and try again.");
   }
-  if (!options.backgroundSrc) {
+  if (!snapshot.backgroundSrc) {
     throw new Error("No photo in the project. Upload an image before exporting.");
   }
 
-  options.onProgress?.("Loading source…");
-  // Full-resolution composition lives on its own canvas. We scale by
-  // drawImage(canvas→canvas) — never re-decode a composition blob on Android.
-  const fullCanvas = document.createElement("canvas");
-  const outputCanvas = options.canvas || document.createElement("canvas");
-
   options.onProgress?.("Rendering composition…");
-  const composed = await composeScene({
-    canvas: fullCanvas,
-    backgroundSrc: options.backgroundSrc,
-    foregroundSrc: options.foregroundSrc,
-    textSets: options.textSets,
-    viewport: options.viewport || DEFAULT_IMAGE_VIEWPORT,
-  });
+  const fullCanvas = document.createElement("canvas");
+  const outputCanvas = options.canvas;
+
+  const composed = await renderComposition(snapshot, fullCanvas);
 
   logExportDiag({
     phase: "composed",
@@ -203,21 +228,18 @@ export async function exportTextBehind(options: {
     height: composed.height,
   });
 
-  let targetW =
-    options.size.id === "custom" && options.customWidth
-      ? options.customWidth
-      : options.size.width > 0
-        ? options.size.width
-        : composed.width;
-  let targetH =
-    options.size.id === "custom" && options.customHeight
-      ? options.customHeight
-      : options.size.height > 0
-        ? options.size.height
-        : composed.height;
-
-  targetW = Math.max(64, Math.min(8192, Math.round(targetW)));
-  targetH = Math.max(64, Math.min(8192, Math.round(targetH)));
+  const dims = resolveExportDimensions({
+    composedW: composed.width,
+    composedH: composed.height,
+    sizeId: options.size.id,
+    sizeWidth: options.size.width,
+    sizeHeight: options.size.height,
+    customWidth: options.customWidth,
+    customHeight: options.customHeight,
+  });
+  const targetW = dims.width;
+  const targetH = dims.height;
+  const fitMode: FitMode = options.fitMode || "contain";
 
   options.onProgress?.("Scaling export…");
   const sameSize =
@@ -229,18 +251,9 @@ export async function exportTextBehind(options: {
     outputCanvas.height = targetH;
     const ctx = outputCanvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D unavailable on this device.");
-
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-
-    const scale = Math.max(
-      targetW / composed.width,
-      targetH / composed.height
-    );
-    const dw = composed.width * scale;
-    const dh = composed.height * scale;
-    const dx = (targetW - dw) / 2;
-    const dy = (targetH - dh) / 2;
 
     if (
       options.format === "image/jpeg" ||
@@ -252,21 +265,45 @@ export async function exportTextBehind(options: {
       ctx.clearRect(0, 0, targetW, targetH);
     }
 
-    ctx.drawImage(fullCanvas, dx, dy, dw, dh);
+    const fitted = fitSourceToDest(
+      composed.width,
+      composed.height,
+      targetW,
+      targetH,
+      fitMode
+    );
+    ctx.drawImage(
+      fullCanvas,
+      fitted.dx,
+      fitted.dy,
+      fitted.dw,
+      fitted.dh
+    );
     encodeCanvas = outputCanvas;
   } else if (
     options.format === "image/jpeg" ||
     options.format === "application/pdf"
   ) {
-    // JPEG cannot keep checkerboard/alpha — flatten onto white.
     outputCanvas.width = targetW;
     outputCanvas.height = targetH;
     const ctx = outputCanvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D unavailable on this device.");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, targetW, targetH);
     ctx.drawImage(fullCanvas, 0, 0);
     encodeCanvas = outputCanvas;
+  }
+
+  if (encodeCanvas.width !== targetW || encodeCanvas.height !== targetH) {
+    // Original-size path uses fullCanvas — dimensions must still match targets.
+    if (sameSize) {
+      /* ok */
+    } else {
+      throw new Error(
+        `Export canvas size mismatch (${encodeCanvas.width}×${encodeCanvas.height} ≠ ${targetW}×${targetH}).`
+      );
+    }
   }
 
   if (options.format === "application/pdf") {
@@ -315,6 +352,10 @@ export async function exportTextBehind(options: {
       dataUrl,
       filename,
       bytes: approxBytesFromDataUrl(dataUrl),
+      width: targetW,
+      height: targetH,
+      revision: snapshot.revision,
+      textFingerprint,
     };
   }
 
@@ -337,9 +378,25 @@ export async function exportTextBehind(options: {
   }
 
   if (!blob || blob.size < 32) {
-    throw new Error(
-      "Export produced an empty file. Try PNG at Original size."
-    );
+    throw new Error("Export produced an empty file. Try PNG at Original size.");
+  }
+
+  // Re-decode to verify bitmap dimensions where createImageBitmap exists.
+  if (typeof createImageBitmap === "function") {
+    try {
+      const verify = await createImageBitmap(blob);
+      const vw = verify.width;
+      const vh = verify.height;
+      verify.close();
+      if (vw !== targetW || vh !== targetH) {
+        throw new Error(
+          `Encoded file is ${vw}×${vh}, expected ${targetW}×${targetH}.`
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error && /expected/.test(err.message)) throw err;
+      /* some browsers reject image/webp verify — continue */
+    }
   }
 
   options.onProgress?.("Download ready");
@@ -357,6 +414,10 @@ export async function exportTextBehind(options: {
     dataUrl,
     filename,
     bytes: blob.size,
+    width: targetW,
+    height: targetH,
+    revision: snapshot.revision,
+    textFingerprint,
   };
 }
 

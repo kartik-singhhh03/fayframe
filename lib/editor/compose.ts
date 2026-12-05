@@ -2,6 +2,18 @@ import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 import { buildCanvasFont, ensureFontsLoaded } from "./font-loader";
 import { loadDrawable, type LoadedDrawable } from "./image-source";
+import {
+  captureCompositionSnapshot,
+  compositionStageSize,
+  croppedSourceSize,
+  textAnchorPx,
+  textFontSizePx,
+  textLetterSpacingPx,
+  textShadowSizePx,
+  textStrokeWidthPx,
+  type CompositionSnapshot,
+  MAX_CANVAS_EDGE,
+} from "./composition-geometry";
 
 export interface ComposeOptions {
   canvas: HTMLCanvasElement;
@@ -9,6 +21,8 @@ export interface ComposeOptions {
   foregroundSrc: string | null;
   textSets: TextSet[];
   viewport?: ImageViewport;
+  /** Uniform downscale for live preview — layout ratios unchanged. */
+  maxEdge?: number;
   drawMidground?: (
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -68,10 +82,6 @@ export async function loadImage(src: string): Promise<HTMLImageElement> {
   } finally {
     loaded.close();
   }
-}
-
-function clampCrop(v: number) {
-  return Math.max(0, Math.min(0.35, v));
 }
 
 function cssFilter(viewport: ImageViewport): string {
@@ -137,17 +147,25 @@ function drawTextBlock(
 ) {
   if (textSet.visible === false) return;
 
+  const stageW = canvas.width;
+  const stageH = canvas.height;
+  const fontSizePx = textFontSizePx(textSet.fontSize, stageW);
+  const letterSpacing = textLetterSpacingPx(textSet.letterSpacing, stageW);
+  const strokeW = textStrokeWidthPx(textSet.strokeWidth, stageW);
+  const shadowSize = textShadowSizePx(textSet.shadowSize, stageW);
+  const glowSize = textShadowSizePx(textSet.glowSize || 0, stageW);
+  const extrudeDepth = textStrokeWidthPx(textSet.extrusionDepth || 0, stageW);
+  const bgPad = textStrokeWidthPx(textSet.backgroundPadding || 8, stageW);
+
   ctx.save();
-  const fontSizePx = textSet.fontSize * 3;
   ctx.font = buildCanvasFont(textSet.fontWeight, fontSizePx, textSet.fontFamily);
   ctx.globalAlpha = textSet.opacity;
   ctx.textAlign = textSet.textAlign || "center";
   ctx.textBaseline = "middle";
   (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
-    `${textSet.letterSpacing}px`;
+    `${letterSpacing}px`;
 
-  const x = (canvas.width * (textSet.left + 50)) / 100;
-  const y = (canvas.height * (50 - textSet.top)) / 100;
+  const { x, y } = textAnchorPx(textSet, stageW, stageH);
   ctx.translate(x, y);
 
   const tiltXRad = (-textSet.tiltX * Math.PI) / 180;
@@ -155,23 +173,22 @@ function drawTextBlock(
   ctx.transform(Math.cos(tiltYRad), 0, 0, Math.cos(tiltXRad), 0, 0);
   ctx.rotate((textSet.rotation * Math.PI) / 180);
 
-  const maxWidth = canvas.width * 0.92;
+  const maxWidth = stageW * 0.92;
   const lines = wrapLines(ctx, textSet.text, maxWidth);
   const lineHeight = fontSizePx * (textSet.lineHeight || 1.05);
   const blockHeight = lineHeight * lines.length;
   const blockWidth = Math.max(
-    ...lines.map((line) => measureLineWidth(ctx, line, textSet.letterSpacing)),
+    ...lines.map((line) => measureLineWidth(ctx, line, letterSpacing)),
     1
   );
 
   if (textSet.backgroundColor && textSet.backgroundColor !== "transparent") {
-    const pad = textSet.backgroundPadding || 8;
     ctx.fillStyle = textSet.backgroundColor;
     ctx.fillRect(
-      -blockWidth / 2 - pad,
-      -blockHeight / 2 - pad,
-      blockWidth + pad * 2,
-      blockHeight + pad * 2
+      -blockWidth / 2 - bgPad,
+      -blockHeight / 2 - bgPad,
+      blockWidth + bgPad * 2,
+      blockHeight + bgPad * 2
     );
   }
 
@@ -184,16 +201,16 @@ function drawTextBlock(
     ctx.fillStyle = textSet.color;
   }
 
-  if (textSet.glowSize > 0) {
+  if (glowSize > 0) {
     ctx.shadowColor = textSet.glowColor || textSet.color;
-    ctx.shadowBlur = textSet.glowSize * 3;
+    ctx.shadowBlur = glowSize * 3;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-  } else if (textSet.shadowSize > 0) {
+  } else if (shadowSize > 0) {
     ctx.shadowColor = textSet.shadowColor;
-    ctx.shadowBlur = textSet.shadowSize * 2;
-    ctx.shadowOffsetX = textSet.shadowSize * 0.35;
-    ctx.shadowOffsetY = textSet.shadowSize * 0.55;
+    ctx.shadowBlur = shadowSize * 2;
+    ctx.shadowOffsetX = shadowSize * 0.35;
+    ctx.shadowOffsetY = shadowSize * 0.55;
   }
 
   let startY = -blockHeight / 2 + lineHeight / 2;
@@ -201,15 +218,14 @@ function drawTextBlock(
   const paintLine = (line: string, yPos: number, mode: "fill" | "stroke" | "extrude") => {
     const drawGlyph = (char: string, drawX: number) => {
       if (mode === "extrude") {
-        const depth = textSet.extrusionDepth || 0;
         ctx.fillStyle = textSet.extrusionColor || "rgba(0,0,0,0.45)";
-        for (let d = depth; d > 0; d--) {
+        for (let d = extrudeDepth; d > 0; d--) {
           ctx.fillText(char, drawX + d * 0.55, yPos + d * 0.55);
         }
         return;
       }
       if (mode === "stroke") {
-        ctx.lineWidth = textSet.strokeWidth * 2;
+        ctx.lineWidth = Math.max(1, strokeW * 2);
         ctx.strokeStyle = textSet.strokeColor;
         ctx.lineJoin = "round";
         ctx.strokeText(char, drawX, yPos);
@@ -231,9 +247,9 @@ function drawTextBlock(
       ctx.fillText(char, drawX, yPos);
     };
 
-    if (textSet.letterSpacing === 0 && mode !== "extrude") {
+    if (letterSpacing === 0 && mode !== "extrude") {
       if (mode === "stroke") {
-        ctx.lineWidth = textSet.strokeWidth * 2;
+        ctx.lineWidth = Math.max(1, strokeW * 2);
         ctx.strokeStyle = textSet.strokeColor;
         ctx.lineJoin = "round";
         ctx.strokeText(line, 0, yPos);
@@ -244,7 +260,7 @@ function drawTextBlock(
     }
 
     const chars = line.split("");
-    const totalWidth = measureLineWidth(ctx, line, textSet.letterSpacing);
+    const totalWidth = measureLineWidth(ctx, line, letterSpacing);
     let currentX =
       textSet.textAlign === "left"
         ? 0
@@ -254,15 +270,15 @@ function drawTextBlock(
     chars.forEach((char) => {
       const charWidth = ctx.measureText(char).width;
       drawGlyph(char, currentX + charWidth / 2);
-      currentX += charWidth + textSet.letterSpacing;
+      currentX += charWidth + letterSpacing;
     });
   };
 
   lines.forEach((line) => {
-    if ((textSet.extrusionDepth || 0) > 0) {
+    if (extrudeDepth > 0) {
       paintLine(line, startY, "extrude");
     }
-    if (textSet.strokeWidth > 0 && textSet.strokeColor !== "transparent") {
+    if (strokeW > 0 && textSet.strokeColor !== "transparent") {
       paintLine(line, startY, "stroke");
     }
     paintLine(line, startY, "fill");
@@ -306,15 +322,12 @@ function applyViewportTransform(
 export type ComposeResult = {
   width: number;
   height: number;
+  revision?: number;
 };
 
 /**
- * Text Behind composition order:
- * background → behind text → (optional midground) → foreground cutout → front text → overlay
- *
- * Crop/zoom/pan/rotate/flip/filters apply identically to original and cutout.
- * Pixels remain on `canvas` — callers should encode/scale that canvas directly
- * instead of re-decoding a blob URL (critical on Android).
+ * Single composition renderer used by live preview and export.
+ * Layer order: background → behind text → midground → subject cutout → front text → overlay.
  */
 export async function composeScene(
   options: ComposeOptions
@@ -331,11 +344,17 @@ export async function composeScene(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable");
 
-  // Wait for catalogue fonts before measuring / painting glyphs.
   await ensureFontsLoaded(
     textSets.map((t) => t.fontFamily),
     { weight: 700, sizePx: 72 }
   );
+  if (typeof document !== "undefined" && "fonts" in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      /* continue best-effort */
+    }
+  }
 
   let bg: LoadedDrawable | null = null;
   let fg: LoadedDrawable | null = null;
@@ -343,29 +362,27 @@ export async function composeScene(
     bg = await loadDrawable(backgroundSrc);
     const srcW = bg.width;
     const srcH = bg.height;
-
-    const cL = clampCrop(viewport.cropLeft || 0);
-    const cR = clampCrop(viewport.cropRight || 0);
-    const cT = clampCrop(viewport.cropTop || 0);
-    const cB = clampCrop(viewport.cropBottom || 0);
-
-    const cropX = srcW * cL;
-    const cropY = srcH * cT;
-    const cropW = Math.max(1, srcW * (1 - cL - cR));
-    const cropH = Math.max(1, srcH * (1 - cT - cB));
-
-    // Guard against pathological mobile-camera dimensions that OOM canvas.
-    const maxEdge = 8192;
-    let outW = Math.round(cropW);
-    let outH = Math.round(cropH);
-    if (outW > maxEdge || outH > maxEdge) {
-      const scale = maxEdge / Math.max(outW, outH);
-      outW = Math.max(1, Math.round(outW * scale));
-      outH = Math.max(1, Math.round(outH * scale));
+    if (!(srcW > 0 && srcH > 0)) {
+      throw new Error(
+        "Source image has invalid dimensions. The preview drawable may be stale — re-open the photo."
+      );
     }
 
-    canvas.width = outW;
-    canvas.height = outH;
+    const { cropX, cropY, cropW, cropH } = croppedSourceSize(
+      srcW,
+      srcH,
+      viewport
+    );
+    const stage = compositionStageSize(
+      cropW,
+      cropH,
+      options.maxEdge ?? MAX_CANVAS_EDGE
+    );
+
+    canvas.width = stage.width;
+    canvas.height = stage.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     ctx.save();
     ctx.filter = cssFilter(viewport);
@@ -393,12 +410,15 @@ export async function composeScene(
     if (foregroundSrc) {
       fg = await loadDrawable(foregroundSrc);
       ctx.filter = cssFilter(viewport);
+      // Prefer matching the background crop in source space; if the cutout
+      // bitmap size differs, remap the crop fractions onto the cutout grid.
+      const fgCrop = croppedSourceSize(fg.width, fg.height, viewport);
       ctx.drawImage(
         fg.source,
-        cropX,
-        cropY,
-        cropW,
-        cropH,
+        fgCrop.cropX,
+        fgCrop.cropY,
+        fgCrop.cropW,
+        fgCrop.cropH,
         0,
         0,
         canvas.width,
@@ -425,6 +445,30 @@ export async function composeScene(
     fg?.close();
   }
 }
+
+/**
+ * Canonical entry: preview and export both call this with an immutable snapshot.
+ */
+export async function renderComposition(
+  snapshot: CompositionSnapshot,
+  canvas: HTMLCanvasElement,
+  outputOptions?: { maxEdge?: number }
+): Promise<ComposeResult> {
+  const textSets = snapshot.showBefore ? [] : snapshot.textSets;
+  const foregroundSrc = snapshot.showBefore ? null : snapshot.foregroundSrc;
+  const result = await composeScene({
+    canvas,
+    backgroundSrc: snapshot.backgroundSrc,
+    foregroundSrc,
+    textSets,
+    viewport: snapshot.viewport,
+    maxEdge: outputOptions?.maxEdge,
+  });
+  return { ...result, revision: snapshot.revision };
+}
+
+export { captureCompositionSnapshot };
+export type { CompositionSnapshot };
 
 export function triggerDownload(
   href: string,

@@ -74,15 +74,29 @@ export function getRegisteredBlob(url: string | null | undefined): Blob | null {
  * Called by preview <img onLoad>. Export reuses this element so Android does
  * not have to decode the same photo again.
  */
+/**
+ * Intrinsic bitmap size only — never CSS layout width/height (those track the
+ * preview box ~360–640px on mobile and caused 640×640 “giant text” exports).
+ */
+function intrinsicSize(
+  img: HTMLImageElement
+): { width: number; height: number } | null {
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  if (!(width > 0 && height > 0)) return null;
+  return { width, height };
+}
+
 export function registerDecodedImage(url: string, img: HTMLImageElement) {
   if (!url || !img) return;
-  if (!(img.naturalWidth || img.width)) return;
+  const size = intrinsicSize(img);
+  if (!size) return;
   decodedElements.set(url, img);
   logExportDiag({
     phase: "register-decoded",
     srcKind: url.slice(0, 12),
-    width: img.naturalWidth || img.width,
-    height: img.naturalHeight || img.height,
+    width: size.width,
+    height: size.height,
     decodedHit: true,
   });
 }
@@ -97,7 +111,7 @@ export function getDecodedImage(
   if (!url) return null;
   const img = decodedElements.get(url);
   if (!img) return null;
-  if (!img.complete || !(img.naturalWidth || img.width)) {
+  if (!img.complete || !intrinsicSize(img)) {
     decodedElements.delete(url);
     return null;
   }
@@ -176,8 +190,8 @@ function loadHtmlImage(
     };
     img.onload = () => {
       const finish = () => {
-        if (!(img.naturalWidth || img.width)) {
-          reject(new Error("Image decoded with zero size."));
+        if (!intrinsicSize(img)) {
+          reject(new Error("Image decoded with zero naturalWidth/naturalHeight."));
           return;
         }
         resolve(img);
@@ -231,10 +245,16 @@ async function tryCreateImageBitmap(blob: Blob): Promise<ImageBitmap | null> {
 }
 
 function drawableFromElement(img: HTMLImageElement): LoadedDrawable {
+  const size = intrinsicSize(img);
+  if (!size) {
+    throw new Error(
+      "Preview image is missing intrinsic dimensions (naturalWidth)."
+    );
+  }
   return {
     source: img,
-    width: img.naturalWidth || img.width,
-    height: img.naturalHeight || img.height,
+    width: size.width,
+    height: size.height,
     // Preview-owned element — never revoke its URL here.
     close: () => undefined,
   };
@@ -299,10 +319,14 @@ async function drawableFromBlob(
     if (preferredUrl) {
       registerDecodedImage(preferredUrl, img);
     }
+    const size = intrinsicSize(img);
+    if (!size) {
+      throw new Error("Image decoded with zero naturalWidth/naturalHeight.");
+    }
     return {
       source: img,
-      width: img.naturalWidth || img.width,
-      height: img.naturalHeight || img.height,
+      width: size.width,
+      height: size.height,
       close: () => {
         if (createdTemp) {
           try {
@@ -373,7 +397,7 @@ export async function loadDrawable(
   const isRelative = src.startsWith("/");
   const img = await loadHtmlImage(src, { crossOrigin: !isRelative });
   registerDecodedImage(src, img);
-  return drawableFromElement(img);
+  return drawableFromElement(img); // intrinsic-only
 }
 
 /** Convert a data URL to a Blob (for IDB restore / registry). */
