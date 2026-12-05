@@ -318,6 +318,14 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
         })),
       });
       dispatch({ type: "SET_PRESET", presetId });
+      void import("@/lib/analytics/track").then(({ track }) => {
+        void import("@/lib/analytics/events").then(({ AnalyticsEvents }) => {
+          track(AnalyticsEvents.style_preset_selected, {
+            tool_name: "text_behind_image",
+            style_preset: String(presetId).slice(0, 64),
+          });
+        });
+      });
     },
     [pushHistory, state]
   );
@@ -375,6 +383,13 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     dispatch({
       type: "SET_TEXT_SETS",
       textSets: [...state.textSets, createDefaultTextSet(newId)],
+    });
+    void import("@/lib/analytics/track").then(({ track }) => {
+      void import("@/lib/analytics/events").then(({ AnalyticsEvents }) => {
+        track(AnalyticsEvents.text_layer_added, {
+          tool_name: "text_behind_image",
+        });
+      });
     });
   }, [pushHistory, state]);
 

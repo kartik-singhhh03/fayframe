@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { SponsorPlacement } from "@/lib/sponsors/types";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 export type SponsorCardData = {
   id: string;
@@ -156,6 +158,19 @@ export default function SponsorCard({
       }
       className={shellClass}
       aria-label={`${badge}: ${brand} — ${tagline}`}
+      onClick={() => {
+        if (isHouse) {
+          track(AnalyticsEvents.house_promotion_clicked, {
+            placement,
+            slot_number: sponsor.slotNumber,
+          });
+        } else {
+          track(AnalyticsEvents.sponsor_card_click, {
+            placement,
+            slot_number: sponsor.slotNumber,
+          });
+        }
+      }}
     >
       {outline}
       {inner}

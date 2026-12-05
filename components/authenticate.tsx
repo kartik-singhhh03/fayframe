@@ -42,6 +42,10 @@ const Authenticate = ({
         : `${origin}${redirectTo.startsWith("/") ? "" : "/"}${redirectTo}`
       : `${origin}/account`;
 
+    // Intent signal only — OAuth completion is confirmed after redirect.
+    // Never send email, tokens, or Google account identifiers.
+    // Prefer `login` here; `sign_up` is reserved for first-time account creation
+    // when the product can distinguish new vs returning without PII.
     track(AnalyticsEvents.login, { method: "google" });
 
     const { error } = await supabase.auth.signInWithOAuth({
@@ -56,6 +60,7 @@ const Authenticate = ({
     });
 
     if (error) {
+      track(AnalyticsEvents.auth_resume_failed, { method: "google" });
       toast({
         title: "Sign-in failed",
         description: error.message || "Please try Google sign-in again.",

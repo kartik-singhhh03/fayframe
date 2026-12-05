@@ -31,6 +31,10 @@ import {
   resolveCheckoutClientError,
 } from "@/lib/billing/checkout-readiness";
 import { track } from "@/lib/analytics/track";
+import {
+  AnalyticsEvents,
+  checkoutBlockReason,
+} from "@/lib/analytics/events";
 
 interface PayDialogProps {
   userDetails: Profile;
@@ -53,14 +57,28 @@ const PayDialog: React.FC<PayDialogProps> = ({
 
   React.useEffect(() => {
     if (!isOpen) return;
-    track("view_item", {
+    track(AnalyticsEvents.view_item, {
       item_category: "pro_plan",
       billing_interval: isAnnual ? "year" : "month",
     });
   }, [isOpen, isAnnual]);
 
   const handleDirectToPaymentLink = async () => {
+    const plan = isAnnual ? "yearly" : "monthly";
+    const planKey = isAnnual ? "pro_yearly" : "pro_monthly";
+
+    track(AnalyticsEvents.plan_selected, {
+      plan,
+      plan_key: planKey,
+      billing_currency: "USD",
+    });
+
     if (!available) {
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason("unavailable"),
+        checkout_result: "blocked",
+      });
       toast({
         title: "Checkout unavailable",
         description: CUSTOMER_CHECKOUT_UNAVAILABLE,
@@ -70,6 +88,15 @@ const PayDialog: React.FC<PayDialogProps> = ({
     }
 
     if (!userDetails?.id || userDetails.id === "guest") {
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason("sign_in"),
+        checkout_result: "blocked",
+      });
+      track(AnalyticsEvents.auth_prompt_shown, {
+        tool_name: "pricing",
+        placement: "pay_dialog",
+      });
       window.location.assign(
         `/account?next=${encodeURIComponent("/studio")}`
       );
@@ -77,13 +104,15 @@ const PayDialog: React.FC<PayDialogProps> = ({
     }
 
     setLoading(true);
-    const planKey = isAnnual ? "pro_yearly" : "pro_monthly";
-    track("begin_checkout", {
+    track(AnalyticsEvents.begin_checkout, {
       item_category: "pro_plan",
       plan_key: planKey,
+      plan,
       billing_interval: isAnnual ? "year" : "month",
+      billing_currency: "USD",
       currency: "USD",
       value: isAnnual ? 24.99 : 2.99,
+      checkout_result: "initiated",
     });
 
     try {
@@ -96,6 +125,11 @@ const PayDialog: React.FC<PayDialogProps> = ({
       throw new Error(response.data.error || "Missing checkout URL");
     } catch (error) {
       const resolved = resolveCheckoutClientError(error);
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason(resolved.code || resolved.message),
+        checkout_result: "blocked",
+      });
       if (resolved.code === "authentication_required") {
         toast({
           title: "Sign in required",

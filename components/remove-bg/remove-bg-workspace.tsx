@@ -350,6 +350,9 @@ export default function RemoveBgWorkspace({
 
   const openRefine = () => {
     // Basic erase/restore + edge tools are free for Remove Background.
+    track(AnalyticsEvents.mask_refinement_opened, {
+      tool_name: "remove_background",
+    });
     setMaskOpen(true);
   };
 
@@ -472,8 +475,20 @@ export default function RemoveBgWorkspace({
       <PhotoSourceSheet
         open={photoSheetOpen}
         onClose={() => setPhotoSheetOpen(false)}
-        onPickGallery={() => galleryInputRef.current?.click()}
-        onTakePhoto={() => cameraInputRef.current?.click()}
+        onPickGallery={() => {
+          track(AnalyticsEvents.image_upload_started, {
+            tool_name: "remove_background",
+            file_source: "gallery",
+          });
+          galleryInputRef.current?.click();
+        }}
+        onTakePhoto={() => {
+          track(AnalyticsEvents.image_upload_started, {
+            tool_name: "remove_background",
+            file_source: "camera",
+          });
+          cameraInputRef.current?.click();
+        }}
       />
 
       {!originalUrl && (
@@ -736,7 +751,14 @@ export default function RemoveBgWorkspace({
                   <select
                     className="min-h-11 rounded-md border border-border bg-background px-3"
                     value={previewBg}
-                    onChange={(e) => setPreviewBg(e.target.value as PreviewBg)}
+                    onChange={(e) => {
+                      const next = e.target.value as PreviewBg;
+                      setPreviewBg(next);
+                      track(AnalyticsEvents.background_changed, {
+                        tool_name: "remove_background",
+                        background_preset: next,
+                      });
+                    }}
                   >
                     <option value="checker">Checkerboard</option>
                     <option value="white">White</option>
@@ -884,7 +906,13 @@ export default function RemoveBgWorkspace({
                         ? "border-forest bg-surface-sage text-forest"
                         : "border-border"
                     )}
-                    onClick={() => setPreviewBg(id)}
+                    onClick={() => {
+                      setPreviewBg(id);
+                      track(AnalyticsEvents.background_changed, {
+                        tool_name: "remove_background",
+                        background_preset: id,
+                      });
+                    }}
                   >
                     {label}
                   </button>
@@ -934,6 +962,9 @@ export default function RemoveBgWorkspace({
               workingCutoutUrl={refinedUrl}
               onClose={() => setMaskOpen(false)}
               onApply={(dataUrl) => {
+                track(AnalyticsEvents.mask_refinement_completed, {
+                  tool_name: "remove_background",
+                });
                 setRefinedUrl(dataUrl);
                 setMaskOpen(false);
               }}

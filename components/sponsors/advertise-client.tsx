@@ -59,6 +59,13 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
   }, [sponsorContactEmail]);
 
   useEffect(() => {
+    track(AnalyticsEvents.advertise_page_viewed, {
+      tool_name: "advertise",
+      placement: "advertise_page",
+    });
+  }, []);
+
+  useEffect(() => {
     fetch("/api/geo")
       .then((r) => r.json())
       .then((d) => {
@@ -110,6 +117,11 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
     track(AnalyticsEvents.sponsor_application_started, {
       slot_number: slotNumber,
     });
+    track(AnalyticsEvents.advertise_form_started, {
+      tool_name: "advertise",
+      placement: "advertise_form",
+      slot_number: slotNumber,
+    });
     try {
       const applyRes = await fetch("/api/sponsors/apply", {
         method: "POST",
@@ -132,6 +144,15 @@ export default function AdvertiseClient({ sponsorContactEmail = null }: Props) {
       if (!applyRes.ok) throw new Error(applyData.error || "Apply failed");
       setSubmittedId(applyData.applicationId);
       track(AnalyticsEvents.sponsor_application_submitted, {
+        slot_number: slotNumber,
+      });
+      track(AnalyticsEvents.advertise_form_submitted, {
+        tool_name: "advertise",
+        placement: "advertise_form",
+        slot_number: slotNumber,
+      });
+      track(AnalyticsEvents.generate_lead, {
+        lead_type: "sponsor_application",
         slot_number: slotNumber,
       });
     } catch (e) {

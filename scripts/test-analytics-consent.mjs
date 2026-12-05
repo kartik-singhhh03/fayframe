@@ -143,4 +143,94 @@ const grepped = [
 ].map((rel) => readFileSync(join(root, rel), "utf8")).join("\n");
 assert.doesNotMatch(grepped, /GTM-[A-Z0-9]+/);
 
+const eventsTaxonomy = readFileSync(
+  join(root, "lib/analytics/events.ts"),
+  "utf8"
+);
+for (const name of [
+  "pricing_viewed",
+  "plan_selected",
+  "checkout_blocked",
+  "mask_refinement_opened",
+  "mask_refinement_completed",
+  "auth_prompt_shown",
+  "auth_resume_started",
+  "auth_resume_completed",
+  "advertise_page_viewed",
+  "advertise_form_submitted",
+  "generate_lead",
+  "background_changed",
+  "text_layer_added",
+  "style_preset_selected",
+  "promo_banner_viewed",
+  "house_promotion_clicked",
+]) {
+  assert.match(eventsTaxonomy, new RegExp(`${name}:\\s*"${name}"`));
+}
+
+const trackSrc = readFileSync(join(root, "lib/analytics/track.ts"), "utf8");
+assert.match(trackSrc, /analyticsAllowed/);
+assert.match(trackSrc, /BLOCKED_PARAM_KEYS/);
+assert.match(trackSrc, /latitude|longitude|gps/);
+assert.match(trackSrc, /id_token|refresh_token/);
+
+const pricingSrc = readFileSync(join(root, "app/pricing/page.tsx"), "utf8");
+assert.match(pricingSrc, /AnalyticsEvents\.pricing_viewed/);
+assert.match(pricingSrc, /AnalyticsEvents\.plan_selected/);
+assert.match(pricingSrc, /AnalyticsEvents\.checkout_blocked/);
+assert.match(pricingSrc, /AnalyticsEvents\.begin_checkout/);
+
+const studioSrc = readFileSync(join(root, "app/studio/page.tsx"), "utf8");
+assert.match(studioSrc, /mask_refinement_opened/);
+assert.match(studioSrc, /mask_refinement_completed/);
+assert.match(studioSrc, /auth_resume_completed/);
+assert.match(studioSrc, /file_source:\s*"gallery"/);
+assert.match(studioSrc, /file_source:\s*"camera"/);
+
+const removeBgSrc = readFileSync(
+  join(root, "components/remove-bg/remove-bg-workspace.tsx"),
+  "utf8"
+);
+assert.match(removeBgSrc, /background_changed/);
+assert.match(removeBgSrc, /mask_refinement_completed/);
+
+const advertiseSrc = readFileSync(
+  join(root, "components/sponsors/advertise-client.tsx"),
+  "utf8"
+);
+assert.match(advertiseSrc, /advertise_page_viewed/);
+assert.match(advertiseSrc, /generate_lead/);
+assert.doesNotMatch(advertiseSrc, /track\([^)]*email/);
+
+const showcaseSrc = readFileSync(
+  join(root, "components/sponsors/sponsor-showcase.tsx"),
+  "utf8"
+);
+assert.match(showcaseSrc, /sponsor_section_view/);
+assert.match(showcaseSrc, /advertise_cta_click/);
+
+const utmGuide = readFileSync(
+  join(root, "docs/analytics/FAYFRAME_UTM_TRACKING_GUIDE.md"),
+  "utf8"
+);
+assert.match(utmGuide, /utm_source=instagram/);
+assert.match(utmGuide, /utm_source=x/);
+assert.match(utmGuide, /Do not overwrite/);
+
+const customDefs = readFileSync(
+  join(root, "docs/analytics/FAYFRAME_GA4_CUSTOM_DEFINITIONS.md"),
+  "utf8"
+);
+assert.match(customDefs, /tool_name/);
+assert.match(customDefs, /Create custom dimensions/);
+
+const fullReport = readFileSync(
+  join(root, "docs/analytics/FAYFRAME_COMPLETE_GA4_ANALYTICS_REPORT.md"),
+  "utf8"
+);
+assert.match(fullReport, /G-DY9S0WD31Q/);
+assert.match(fullReport, /Measurement Protocol/);
+assert.match(fullReport, /BigQuery/);
+assert.match(fullReport, /Consent-managed/);
+
 console.log("test-analytics-consent: ok");

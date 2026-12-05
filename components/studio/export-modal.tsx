@@ -82,9 +82,20 @@ export default function ExportModal({
           : format.includes("jpeg")
             ? "jpeg"
             : "png";
+    const exportPreset =
+      size.id === "original"
+        ? "original"
+        : size.id === "instagram-square" || size.id === "square"
+          ? "square"
+          : size.id.includes("portrait") || size.id.includes("story")
+            ? "portrait"
+            : size.id.includes("landscape") || size.id.includes("wide")
+              ? "landscape"
+              : "custom";
     track(AnalyticsEvents.export_started, {
       tool_name: "text_behind_image",
       export_format: exportFormat,
+      export_preset: exportPreset,
     });
     try {
       if (!liveCanvas) {
@@ -129,11 +140,13 @@ export default function ExportModal({
       track(AnalyticsEvents.export_completed, {
         tool_name: "text_behind_image",
         export_format: exportFormat,
+        export_preset: exportPreset,
       });
     } catch (e) {
       track(AnalyticsEvents.export_failed, {
         tool_name: "text_behind_image",
         export_format: exportFormat,
+        export_preset: exportPreset,
       });
       const message =
         e instanceof Error && e.message

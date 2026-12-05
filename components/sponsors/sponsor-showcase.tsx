@@ -7,6 +7,8 @@ import SeasonalDecor from "@/components/sponsors/seasonal-decor";
 import type { ShowcaseSlot } from "@/lib/sponsors/showcase-inventory";
 import type { SeasonalThemeId } from "@/lib/sponsors/seasonal-theme";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics/track";
+import { AnalyticsEvents } from "@/lib/analytics/events";
 
 type Props = {
   slots: ShowcaseSlot[];
@@ -68,6 +70,27 @@ export default function SponsorShowcase({
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    let fired = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (fired) return;
+        if (!entries.some((e) => e.isIntersecting)) return;
+        fired = true;
+        track(AnalyticsEvents.sponsor_section_view, {
+          placement: "homepage_sponsors",
+          available_slots: availableCount,
+        });
+        io.disconnect();
+      },
+      { threshold: 0.25 }
+    );
+    io.observe(root);
+    return () => io.disconnect();
+  }, [availableCount]);
 
   const soldOut = availableCount <= 0;
   const waitlistHref = contactEmail
@@ -131,15 +154,42 @@ export default function SponsorShowcase({
               style={{ ["--ff-delay" as string]: "280ms" }}
             >
               {soldOut ? (
-                <a href={waitlistHref} className="ff-sponsor-showcase__cta">
+                <a
+                  href={waitlistHref}
+                  className="ff-sponsor-showcase__cta"
+                  onClick={() =>
+                    track(AnalyticsEvents.advertise_cta_click, {
+                      placement: "homepage_sponsors",
+                      cta: "waitlist",
+                    })
+                  }
+                >
                   Join the waitlist →
                 </a>
               ) : (
-                <Link href="/advertise" className="ff-sponsor-showcase__cta">
+                <Link
+                  href="/advertise"
+                  className="ff-sponsor-showcase__cta"
+                  onClick={() =>
+                    track(AnalyticsEvents.advertise_cta_click, {
+                      placement: "homepage_sponsors",
+                      cta: "get_featured",
+                    })
+                  }
+                >
                   Get your brand featured →
                 </Link>
               )}
-              <Link href="/advertise" className="ff-sponsor-showcase__secondary">
+              <Link
+                href="/advertise"
+                className="ff-sponsor-showcase__secondary"
+                onClick={() =>
+                  track(AnalyticsEvents.advertise_cta_click, {
+                    placement: "homepage_sponsors",
+                    cta: "explore",
+                  })
+                }
+              >
                 Explore sponsorship
               </Link>
             </div>

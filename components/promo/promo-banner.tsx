@@ -135,6 +135,10 @@ export default function PromoBanner() {
         track(AnalyticsEvents.campaign_impression, {
           campaign_id: next.id.slice(0, 36),
         });
+        track(AnalyticsEvents.promo_banner_viewed, {
+          campaign_id: next.id.slice(0, 36),
+          placement: "promo_banner",
+        });
         void fetch("/api/promotions/event", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -207,6 +211,10 @@ export default function PromoBanner() {
   const onCta = () => {
     track(AnalyticsEvents.campaign_click, {
       campaign_id: campaign.id.slice(0, 36),
+    });
+    track(AnalyticsEvents.promo_banner_clicked, {
+      campaign_id: campaign.id.slice(0, 36),
+      placement: "promo_banner",
     });
     void fetch("/api/promotions/event", {
       method: "POST",

@@ -20,6 +20,10 @@ import {
 import { useUser } from "@/hooks/useUser";
 import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics/track";
+import {
+  AnalyticsEvents,
+  checkoutBlockReason,
+} from "@/lib/analytics/events";
 
 export default function PricingPage() {
   const { user, isLoading: userLoading } = useUser();
@@ -42,6 +46,12 @@ export default function PricingPage() {
     } catch {
       setCampaignId("");
     }
+  }, []);
+
+  useEffect(() => {
+    track(AnalyticsEvents.pricing_viewed, {
+      tool_name: "pricing",
+    });
   }, []);
 
   useEffect(() => {
@@ -85,7 +95,21 @@ export default function PricingPage() {
   const startCheckout = async (planKey: PlanKey) => {
     if (!healthLoaded) return;
 
+    const plan = planKey === "pro_yearly" ? "yearly" : "monthly";
+    const billing_currency = country === "IN" ? "INR" : "USD";
+
+    track(AnalyticsEvents.plan_selected, {
+      plan,
+      plan_key: planKey,
+      billing_currency,
+    });
+
     if (!checkoutAvailable) {
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason("unavailable"),
+        checkout_result: "blocked",
+      });
       toast({
         title: "Checkout unavailable",
         description: CUSTOMER_CHECKOUT_UNAVAILABLE,
@@ -96,16 +120,28 @@ export default function PricingPage() {
     if (userLoading) return;
 
     if (!user) {
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason("sign_in"),
+        checkout_result: "blocked",
+      });
+      track(AnalyticsEvents.auth_prompt_shown, {
+        tool_name: "pricing",
+        placement: "pricing_checkout",
+      });
       const next = encodeURIComponent(pricingReturnPath());
       window.location.assign(`/account?next=${next}`);
       return;
     }
 
     setLoadingPlan(planKey);
-    track("begin_checkout", {
+    track(AnalyticsEvents.begin_checkout, {
       item_category: "pro_plan",
       plan_key: planKey,
+      plan,
       billing_interval: planKey === "pro_yearly" ? "year" : "month",
+      billing_currency,
+      checkout_result: "initiated",
     });
     try {
       const { data } = await axios.post("/api/billing/checkout", {
@@ -119,6 +155,11 @@ export default function PricingPage() {
       throw new Error(data?.error || "Missing checkout URL");
     } catch (error) {
       const resolved = resolveCheckoutClientError(error);
+      track(AnalyticsEvents.checkout_blocked, {
+        plan,
+        block_reason: checkoutBlockReason(resolved.code || resolved.message),
+        checkout_result: "blocked",
+      });
       if (resolved.code === "authentication_required") {
         toast({ title: "Sign in required", description: resolved.message });
         window.location.assign(

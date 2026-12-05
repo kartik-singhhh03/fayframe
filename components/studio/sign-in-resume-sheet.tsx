@@ -12,6 +12,7 @@ type Props = {
   redirectTo: string;
   title?: string;
   description?: string;
+  onOpenTrack?: () => void;
 };
 
 /**
@@ -24,15 +25,17 @@ export default function SignInResumeSheet({
   redirectTo,
   title = "Your creation is almost ready",
   description = "Sign in to continue where you left off. Your current project is saved in this browser and will be restored after sign-in.",
+  onOpenTrack,
 }: Props) {
   useEffect(() => {
     if (!open) return;
+    onOpenTrack?.();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [open]);
+  }, [open, onOpenTrack]);
 
   if (!open) return null;
 

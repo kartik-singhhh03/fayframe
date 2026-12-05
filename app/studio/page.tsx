@@ -202,6 +202,15 @@ function StudioWorkspace({
   }, []);
 
   useEffect(() => {
+    if (searchParams?.get("restored") !== "1") return;
+    if (currentUser.id === "guest") return;
+    track(AnalyticsEvents.auth_resume_completed, {
+      tool_name: "text_behind_image",
+      method: "google",
+    });
+  }, [searchParams, currentUser.id]);
+
+  useEffect(() => {
     void ensureFontsLoaded(FREE_FONTS, { weight: 700, sizePx: 72 });
   }, []);
 
@@ -306,6 +315,9 @@ function StudioWorkspace({
 
   const openRefine = () => {
     // Basic local erase/restore + edge tools are free (shared MaskEditor).
+    track(AnalyticsEvents.mask_refinement_opened, {
+      tool_name: "text_behind_image",
+    });
     setMaskOpen(true);
   };
 
@@ -694,6 +706,9 @@ function StudioWorkspace({
           workingCutoutUrl={state.refinedCutoutUrl}
           onClose={() => setMaskOpen(false)}
           onApply={(dataUrl) => {
+            track(AnalyticsEvents.mask_refinement_completed, {
+              tool_name: "text_behind_image",
+            });
             setRefinedCutout(dataUrl);
             setMaskOpen(false);
           }}
@@ -703,8 +718,20 @@ function StudioWorkspace({
       <PhotoSourceSheet
         open={photoSheetOpen}
         onClose={() => setPhotoSheetOpen(false)}
-        onPickGallery={() => galleryInputRef.current?.click()}
-        onTakePhoto={() => cameraInputRef.current?.click()}
+        onPickGallery={() => {
+          track(AnalyticsEvents.image_upload_started, {
+            tool_name: "text_behind_image",
+            file_source: "gallery",
+          });
+          galleryInputRef.current?.click();
+        }}
+        onTakePhoto={() => {
+          track(AnalyticsEvents.image_upload_started, {
+            tool_name: "text_behind_image",
+            file_source: "camera",
+          });
+          cameraInputRef.current?.click();
+        }}
       />
 
       {!isLocalEditor && currentUser.id === "guest" && (
@@ -713,6 +740,10 @@ function StudioWorkspace({
             className="pointer-events-auto min-h-11 shadow-md"
             variant="outline"
             onClick={() => {
+              track(AnalyticsEvents.auth_prompt_shown, {
+                tool_name: "text_behind_image",
+                placement: "studio_fab",
+              });
               void checkpointBeforeAuth(state, "/studio", "continue").finally(
                 () => onShowAuth?.(true)
               );
@@ -727,6 +758,11 @@ function StudioWorkspace({
         open={Boolean(showAuth)}
         onClose={() => onShowAuth?.(false)}
         redirectTo="/studio?restored=1"
+        onOpenTrack={() => {
+          track(AnalyticsEvents.auth_resume_started, {
+            tool_name: "text_behind_image",
+          });
+        }}
       />
 
       {!isLocalEditor && (
