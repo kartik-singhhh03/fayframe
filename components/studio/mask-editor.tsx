@@ -69,9 +69,16 @@ export default function MaskEditor({
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const dirtyRef = useRef(false);
   const panModeRef = useRef(false);
+  const brushRef = useRef(40);
+  const hardnessRef = useRef(DEFAULT_HARDNESS);
+  const modeRef = useRef<BrushMode>("erase");
+  const cursorRafRef = useRef(0);
+  const sizePreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   const [mode, setMode] = useState<BrushMode>("erase");
-  const [brush, setBrush] = useState(41);
+  const [brush, setBrush] = useState(40);
   const [hardness, setHardness] = useState(DEFAULT_HARDNESS);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -98,6 +105,10 @@ export default function MaskEditor({
   const historyRef = useRef<ImageData[]>([]);
   const redoRef = useRef<ImageData[]>([]);
 
+  brushRef.current = brush;
+  hardnessRef.current = hardness;
+  modeRef.current = mode;
+
   const markDirty = () => {
     dirtyRef.current = true;
     setDirty(true);
@@ -119,45 +130,96 @@ export default function MaskEditor({
     setCanRedo(false);
   };
 
-  const paintImagePoint = useCallback(
-    (x: number, y: number) => {
-      const canvas = canvasRef.current;
-      const base = baseRef.current;
-      if (!canvas || !base) return;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      stampBrush(ctx, {
-        x,
-        y,
-        radius: brush,
-        hardness,
-        mode,
-        base,
-        canvasW: canvas.width,
-        canvasH: canvas.height,
-      });
-      markDirty();
-    },
-    [brush, hardness, mode]
-  );
+  const paintImagePoint = useCallback((x: number, y: number) => {
+    const canvas = canvasRef.current;
+    const base = baseRef.current;
+    if (!canvas || !base) return;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    stampBrush(ctx, {
+      x,
+      y,
+      radius: brushRef.current,
+      hardness: hardnessRef.current,
+      mode: modeRef.current,
+      base,
+      canvasW: canvas.width,
+      canvasH: canvas.height,
+    });
+    markDirty();
+  }, []);
 
   const updateCursorFromClient = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, forceVisible = true) => {
       const canvas = canvasRef.current;
       const viewport = viewportRef.current;
       if (!canvas || !viewport) return;
-      const vRect = viewport.getBoundingClientRect();
-      const mapped = clientToImagePixel(clientX, clientY, canvas);
-      const rings = cursorRingRadii(brush, hardness, mapped.fit.scale);
-      setCursor({
-        x: clientX - vRect.left,
-        y: clientY - vRect.top,
-        outer: rings.outer,
-        inner: rings.inner,
-        visible: mapped.inside || true,
+      if (cursorRafRef.current) cancelAnimationFrame(cursorRafRef.current);
+      cursorRafRef.current = requestAnimationFrame(() => {
+        const vRect = viewport.getBoundingClientRect();
+        const mapped = clientToImagePixel(clientX, clientY, canvas);
+        // fit.scale already includes CSS zoom via getBoundingClientRect.
+        const rings = cursorRingRadii(
+          brushRef.current,
+          hardnessRef.current,
+          mapped.fit.scale
+        );
+        setCursor({
+          x: clientX - vRect.left,
+          y: clientY - vRect.top,
+          outer: rings.outer,
+          inner: rings.inner,
+          visible: forceVisible || mapped.inside,
+        });
       });
     },
-    [brush, hardness]
+    []
+  );
+
+  const showCenteredBrushPreview = useCallback(() => {
+    const canvas = canvasRef.current;
+    const viewport = viewportRef.current;
+    if (!canvas || !viewport) return;
+    const vRect = viewport.getBoundingClientRect();
+    const fit = getCanvasDisplayFitFromElement(canvas);
+    const rings = cursorRingRadii(
+      brushRef.current,
+      hardnessRef.current,
+      fit.scale
+    );
+    setCursor({
+      x: vRect.width / 2,
+      y: vRect.height / 2,
+      outer: rings.outer,
+      inner: rings.inner,
+      visible: true,
+    });
+    if (sizePreviewTimerRef.current) clearTimeout(sizePreviewTimerRef.current);
+    sizePreviewTimerRef.current = setTimeout(() => {
+      if (!drawingRef.current) {
+        setCursor((c) => ({ ...c, visible: false }));
+      }
+    }, 900);
+  }, []);
+
+  const setBrushSize = useCallback(
+    (next: number) => {
+      const clamped = Math.max(8, Math.min(160, Math.round(next)));
+      brushRef.current = clamped;
+      setBrush(clamped);
+      showCenteredBrushPreview();
+    },
+    [showCenteredBrushPreview]
+  );
+
+  const setBrushHardness = useCallback(
+    (next: number) => {
+      const clamped = Math.max(0, Math.min(100, next));
+      hardnessRef.current = clamped;
+      setHardness(clamped);
+      showCenteredBrushPreview();
+    },
+    [showCenteredBrushPreview]
   );
 
   useEffect(() => {
@@ -214,7 +276,7 @@ export default function MaskEditor({
     };
   }, [originalCutoutUrl, workingCutoutUrl]);
 
-  // Keep cursor radii in sync when brush/hardness change while hovering.
+  // Keep cursor radii in sync when brush/hardness/zoom change while visible.
   useEffect(() => {
     setCursor((c) => {
       if (!c.visible) return c;
@@ -225,6 +287,13 @@ export default function MaskEditor({
       return { ...c, outer: rings.outer, inner: rings.inner };
     });
   }, [brush, hardness, zoom]);
+
+  useEffect(() => {
+    return () => {
+      if (cursorRafRef.current) cancelAnimationFrame(cursorRafRef.current);
+      if (sizePreviewTimerRef.current) clearTimeout(sizePreviewTimerRef.current);
+    };
+  }, []);
 
   const undo = () => {
     const canvas = canvasRef.current;
@@ -370,7 +439,7 @@ export default function MaskEditor({
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    updateCursorFromClient(e.clientX, e.clientY);
+    updateCursorFromClient(e.clientX, e.clientY, true);
     if (!drawingRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -385,7 +454,7 @@ export default function MaskEditor({
       const mapped = clientToImagePixel(pe.clientX, pe.clientY, canvas);
       const last = lastPointRef.current;
       if (last) {
-        const spacing = Math.max(brush * 0.22, 0.75);
+        const spacing = Math.max(brushRef.current * 0.22, 0.75);
         const pts = interpolateStrokePoints(
           last.x,
           last.y,
@@ -401,9 +470,13 @@ export default function MaskEditor({
     }
   };
 
-  const endStroke = () => {
+  const endStroke = (e?: React.PointerEvent<HTMLDivElement>) => {
     drawingRef.current = false;
     lastPointRef.current = null;
+    // On touch, hide the brush ring after the stroke so it does not linger.
+    if (e && e.pointerType === "touch") {
+      setCursor((c) => ({ ...c, visible: false }));
+    }
   };
 
   const previewStyle: React.CSSProperties =
@@ -430,41 +503,56 @@ export default function MaskEditor({
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-forest/50 p-0 sm:items-center sm:p-4">
       <div
-        className="flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border border-border bg-background shadow-xl sm:h-auto sm:max-h-[min(94dvh,920px)] sm:rounded-2xl"
+        className="ff-mask-workspace flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border border-border bg-background shadow-xl sm:h-auto sm:max-h-[min(94dvh,920px)] sm:rounded-2xl"
         role="dialog"
         aria-modal="true"
         aria-label="Refine mask"
       >
-        <div className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-forest">Refine mask</h3>
-            <p className="text-xs text-muted-foreground">
-              Erase or restore edges locally. No cloud re-segmentation.
-              {dirty ? " · Unsaved changes" : ""}
+        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5 sm:px-4 sm:py-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-semibold text-forest sm:text-lg">
+              Refine mask
+            </h3>
+            <p className="truncate text-[11px] text-muted-foreground sm:text-xs">
+              <span className="hidden sm:inline">
+                Erase or restore edges locally. No cloud re-segmentation.
+                {dirty ? " · " : ""}
+              </span>
+              {dirty ? (
+                <span className="text-forest">Unsaved changes</span>
+              ) : (
+                <span className="sm:hidden">Local refine · no cloud</span>
+              )}
             </p>
             {status && (
-              <p className="mt-0.5 text-[11px] text-sage-dark">{status}</p>
+              <p className="mt-0.5 truncate text-[11px] text-sage-dark">
+                {status}
+              </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 gap-1.5 sm:gap-2">
             <Button
               variant="outline"
-              className="min-h-11"
+              className="min-h-10 px-2.5 text-xs sm:min-h-11 sm:px-3 sm:text-sm"
               onClick={() => setShowBefore((v) => !v)}
             >
               {showBefore ? "Show edit" : "Before / after"}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={handleClose}>
+            <Button
+              variant="ghost"
+              className="min-h-10 px-2.5 sm:min-h-11"
+              onClick={handleClose}
+            >
               Close
             </Button>
           </div>
         </div>
 
-        {/* Preview */}
+        {/* Preview — stable height; touch-action only here so tool panel scrolls */}
         <div
           ref={viewportRef}
           className={cn(
-            "relative min-h-[220px] flex-1 overflow-hidden touch-none",
+            "ff-mask-canvas-viewport relative flex-1 overflow-hidden",
             cursor.visible ? "cursor-none" : "cursor-crosshair"
           )}
           style={previewStyle}
@@ -472,11 +560,17 @@ export default function MaskEditor({
           onPointerMove={onPointerMove}
           onPointerUp={endStroke}
           onPointerCancel={endStroke}
-          onPointerLeave={() => {
-            endStroke();
-            setCursor((c) => ({ ...c, visible: false }));
+          onPointerLeave={(e) => {
+            if (drawingRef.current) return;
+            if (e.pointerType === "mouse") {
+              setCursor((c) => ({ ...c, visible: false }));
+            }
           }}
-          onPointerEnter={(e) => updateCursorFromClient(e.clientX, e.clientY)}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") {
+              updateCursorFromClient(e.clientX, e.clientY);
+            }
+          }}
           onWheel={(e) => {
             if (!e.ctrlKey && !e.metaKey) return;
             e.preventDefault();
@@ -489,12 +583,13 @@ export default function MaskEditor({
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
               transformOrigin: "center center",
+              willChange: "transform",
             }}
           >
             <canvas
               ref={canvasRef}
               className={cn(
-                "max-h-[min(52dvh,560px)] max-w-full object-contain sm:max-h-[min(58dvh,620px)]",
+                "max-h-full max-w-full object-contain",
                 showBefore && "opacity-0"
               )}
               aria-label="Mask editing canvas"
@@ -505,7 +600,7 @@ export default function MaskEditor({
               <img
                 src={originalCutoutUrl}
                 alt="Automatic segmentation"
-                className="absolute max-h-[min(52dvh,560px)] max-w-full object-contain sm:max-h-[min(58dvh,620px)]"
+                className="absolute max-h-full max-w-full object-contain"
                 draggable={false}
               />
             )}
@@ -555,9 +650,9 @@ export default function MaskEditor({
           )}
         </div>
 
-        {/* Controls */}
-        <div className="max-h-[min(42dvh,420px)] shrink-0 space-y-3 overflow-y-auto border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Controls — independently scrollable; does not resize canvas */}
+        <div className="ff-mask-tools max-h-[min(42dvh,420px)] shrink-0 space-y-2.5 overflow-y-auto overscroll-contain border-t border-border bg-surface px-3 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:space-y-3 sm:px-4 sm:py-3">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               className="min-h-11"
               variant={mode === "erase" ? "default" : "outline"}
@@ -572,10 +667,8 @@ export default function MaskEditor({
             >
               Restore
             </Button>
-            <p className="w-full text-xs text-muted-foreground sm:w-auto sm:flex-1">
-              {modeHint}
-            </p>
           </div>
+          <p className="text-xs text-muted-foreground">{modeHint}</p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm">
@@ -589,7 +682,8 @@ export default function MaskEditor({
                 min={8}
                 max={160}
                 value={brush}
-                onChange={(e) => setBrush(Number(e.target.value))}
+                onChange={(e) => setBrushSize(Number(e.target.value))}
+                aria-valuetext={`${brush} pixels`}
               />
               <div className="flex flex-wrap gap-1.5">
                 {BRUSH_SIZE_PRESETS.map((size) => (
@@ -602,7 +696,7 @@ export default function MaskEditor({
                         ? "border-forest bg-forest text-primary-foreground"
                         : "border-border bg-background"
                     )}
-                    onClick={() => setBrush(size)}
+                    onClick={() => setBrushSize(size)}
                   >
                     {size}px
                   </button>
@@ -624,7 +718,7 @@ export default function MaskEditor({
                 max={100}
                 step={1}
                 value={hardness}
-                onChange={(e) => setHardness(Number(e.target.value))}
+                onChange={(e) => setBrushHardness(Number(e.target.value))}
               />
               <p className="text-[11px] text-muted-foreground">
                 100% = crisp edge · 0% = soft feathered brush

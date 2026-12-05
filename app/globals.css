@@ -1994,6 +1994,60 @@
     background: color-mix(in oklab, var(--surface) 96%, var(--background));
   }
 
+  .ff-editor-header {
+    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+  }
+
+  @keyframes ff-progress-slide {
+    0% {
+      transform: translateX(-120%);
+    }
+    100% {
+      transform: translateX(320%);
+    }
+  }
+
+  .ff-progress-indeterminate {
+    animation: ff-progress-slide 1.35s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ff-progress-indeterminate {
+      animation: none;
+      width: 40% !important;
+      opacity: 0.7;
+    }
+  }
+
+  .ff-mask-workspace {
+    overscroll-behavior: contain;
+  }
+
+  .ff-mask-canvas-viewport {
+    touch-action: none;
+    overscroll-behavior: none;
+    /* Stable height: do not resize when brush controls change */
+    min-height: min(38dvh, 320px);
+  }
+
+  @media (max-width: 639px) {
+    .ff-mask-workspace {
+      height: 100dvh;
+      max-height: 100dvh;
+    }
+
+    .ff-mask-canvas-viewport {
+      min-height: min(34dvh, 280px);
+      flex: 1 1 auto;
+    }
+
+    .ff-mask-tools {
+      max-height: min(46dvh, 380px);
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+
   .ff-mobile-studio {
     min-height: 0;
   }

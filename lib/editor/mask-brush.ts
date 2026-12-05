@@ -6,7 +6,7 @@
 
 export type BrushMode = "erase" | "restore";
 
-export const BRUSH_SIZE_PRESETS = [12, 24, 41, 80, 120] as const;
+export const BRUSH_SIZE_PRESETS = [12, 24, 40, 80, 120] as const;
 
 export const DEFAULT_HARDNESS = 88;
 

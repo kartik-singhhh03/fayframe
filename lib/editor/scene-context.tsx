@@ -23,7 +23,11 @@ import {
   mergePolaroidControls,
   type PolaroidVariant,
 } from "./scenes/polaroid";
-import { segmentSubject, validateImageFile } from "./segmentation";
+import {
+  revokeObjectUrl,
+  segmentSubject,
+  validateImageFile,
+} from "./segmentation";
 
 type SceneAction =
   | { type: "SET_MODE"; mode: StudioMode }
@@ -268,6 +272,8 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
   const [isProcessing, setIsProcessing] = React.useState(false);
   const pastRef = useRef<SceneState[]>([]);
   const futureRef = useRef<SceneState[]>([]);
+  const processOpRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const pushHistory = useCallback((snapshot: SceneState) => {
     pastRef.current = [...pastRef.current.slice(-39), snapshot];
@@ -320,13 +326,29 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
     async (file: File) => {
       const invalid = validateImageFile(file);
       if (invalid) throw new Error(invalid);
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      const opId = ++processOpRef.current;
       setIsProcessing(true);
       try {
         pushHistory(state);
+        const prevOriginal = state.selectedImage;
+        const prevCutout = state.removedBgImageUrl;
+        const prevRefined = state.refinedCutoutUrl;
         const imageUrl = URL.createObjectURL(file);
+        // Show original immediately; cutout arrives after segmentation.
         dispatch({ type: "SET_ORIGINAL", url: imageUrl });
+        // Safe to revoke previous blobs after state points at the new URL.
+        revokeObjectUrl(prevOriginal);
+        revokeObjectUrl(prevCutout);
+        revokeObjectUrl(prevRefined);
         // Shared IMG.LY path — same engine as /remove-background.
-        const imageBlob = await segmentSubject({ source: imageUrl });
+        const imageBlob = await segmentSubject({
+          source: imageUrl,
+          signal: ac.signal,
+        });
+        if (opId !== processOpRef.current) return;
         const cutoutUrl = URL.createObjectURL(imageBlob);
         dispatch({ type: "SET_CUTOUT", url: cutoutUrl });
         dispatch({ type: "SET_SETUP_DONE", done: true });
@@ -336,8 +358,12 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
             textSets: [createDefaultTextSet(1)],
           });
         }
+      } catch (e) {
+        if (opId !== processOpRef.current) return;
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        throw e;
       } finally {
-        setIsProcessing(false);
+        if (opId === processOpRef.current) setIsProcessing(false);
       }
     },
     [pushHistory, state]
@@ -473,8 +499,14 @@ export function SceneProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   const resetImage = useCallback(() => {
+    abortRef.current?.abort();
+    processOpRef.current += 1;
     pushHistory(state);
+    revokeObjectUrl(state.selectedImage);
+    revokeObjectUrl(state.removedBgImageUrl);
+    revokeObjectUrl(state.refinedCutoutUrl);
     dispatch({ type: "RESET_IMAGE" });
+    setIsProcessing(false);
   }, [pushHistory, state]);
 
   const value = useMemo<SceneContextValue>(

@@ -28,6 +28,12 @@ import {
   validateImageFile,
 } from "@/lib/editor/segmentation";
 import {
+  formatProgressLine,
+  mapSegmentationProgress,
+  progressComplete,
+  type ProgressView,
+} from "@/lib/editor/segmentation-progress";
+import {
   REMOVE_BG_SAMPLES,
   fetchSampleAsFile,
   type SampleImage,
@@ -69,6 +75,7 @@ export default function RemoveBgWorkspace({
   const [refinedUrl, setRefinedUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const [progressView, setProgressView] = useState<ProgressView | null>(null);
   const [error, setError] = useState("");
   const [showBefore, setShowBefore] = useState(false);
   const [previewBg, setPreviewBg] = useState<PreviewBg>("checker");
@@ -83,6 +90,8 @@ export default function RemoveBgWorkspace({
   const [exportProgress, setExportProgress] = useState("");
   const [exportBytes, setExportBytes] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const opIdRef = useRef(0);
+  const progressViewRef = useRef<ProgressView | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [portalReady, setPortalReady] = useState(false);
 
@@ -93,12 +102,25 @@ export default function RemoveBgWorkspace({
     track(AnalyticsEvents.remove_bg_open, { tool_name: "remove_background" });
   }, []);
 
+  // Track live blob URLs in refs so we can revoke safely on unmount
+  // without the old [url] effect that revoked still-displayed originals.
+  const urlsRef = useRef({
+    original: null as string | null,
+    cutout: null as string | null,
+    refined: null as string | null,
+  });
+  urlsRef.current.original = originalUrl;
+  urlsRef.current.cutout = cutoutUrl;
+  urlsRef.current.refined = refinedUrl;
+
   useEffect(() => {
+    const urls = urlsRef.current;
     return () => {
-      revokeObjectUrl(originalUrl);
-      revokeObjectUrl(cutoutUrl);
+      revokeObjectUrl(urls.original);
+      revokeObjectUrl(urls.cutout);
+      revokeObjectUrl(urls.refined);
     };
-  }, [originalUrl, cutoutUrl]);
+  }, []);
 
   // Lock page scroll while the studio shell is open so the preview cannot
   // push marketing chrome off-screen / fill the viewport alone.
@@ -111,70 +133,106 @@ export default function RemoveBgWorkspace({
     };
   }, [originalUrl]);
 
+  const applyProgress = useCallback((next: ProgressView) => {
+    progressViewRef.current = next;
+    setProgressView(next);
+    setProgress(formatProgressLine(next));
+  }, []);
+
   const resetAll = () => {
     abortRef.current?.abort();
+    opIdRef.current += 1;
     revokeObjectUrl(originalUrl);
     revokeObjectUrl(cutoutUrl);
+    revokeObjectUrl(refinedUrl);
     setOriginalUrl(null);
     setCutoutUrl(null);
     setRefinedUrl(null);
     setError("");
     setProgress("");
+    setProgressView(null);
+    progressViewRef.current = null;
     setBusy(false);
     setMobileTab(null);
   };
 
-  const runSegment = useCallback(async (sourceUrl: string) => {
-    abortRef.current?.abort();
-    const ac = new AbortController();
-    abortRef.current = ac;
-    setBusy(true);
-    setError("");
-    setProgress("Loading segmentation model…");
-    track(AnalyticsEvents.background_removal_started, {
-      tool_name: "remove_background",
-    });
-    try {
-      const blob = await segmentSubject({
-        source: sourceUrl,
-        signal: ac.signal,
-        onProgress: ({ key, current, total }) => {
-          const pct = total ? Math.round((current / total) * 100) : 0;
-          const label =
-            key === "fetch" || key.includes("model")
-              ? "Loading model"
-              : "Processing photo";
-          setProgress(`${label}: ${pct}%`);
-        },
-      });
-      const url = URL.createObjectURL(blob);
-      setCutoutUrl((prev) => {
-        revokeObjectUrl(prev);
-        return url;
-      });
-      setRefinedUrl(null);
-      setProgress("Done");
-      track(AnalyticsEvents.background_removal_completed, {
+  const runSegment = useCallback(
+    async (sourceUrl: string) => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      const opId = ++opIdRef.current;
+      setBusy(true);
+      setError("");
+      applyProgress(
+        mapSegmentationProgress(null, { previous: null })
+      );
+      track(AnalyticsEvents.background_removal_started, {
         tool_name: "remove_background",
       });
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        setProgress("Cancelled");
-      } else {
-        track(AnalyticsEvents.background_removal_failed, {
+      try {
+        const blob = await segmentSubject({
+          source: sourceUrl,
+          signal: ac.signal,
+          onProgress: (p) => {
+            if (opId !== opIdRef.current) return;
+            applyProgress(
+              mapSegmentationProgress(p, {
+                previous: progressViewRef.current,
+              })
+            );
+          },
+        });
+        if (opId !== opIdRef.current) return;
+        applyProgress({
+          stage: "compose",
+          label: "Compositing preview",
+          detail: "Preparing your cutout…",
+          percent: Math.max(progressViewRef.current?.percent ?? 90, 92),
+          indeterminate: false,
+        });
+        const url = URL.createObjectURL(blob);
+        if (opId !== opIdRef.current) {
+          revokeObjectUrl(url);
+          return;
+        }
+        setCutoutUrl((prev) => {
+          revokeObjectUrl(prev);
+          return url;
+        });
+        setRefinedUrl((prev) => {
+          revokeObjectUrl(prev);
+          return null;
+        });
+        applyProgress(progressComplete());
+        track(AnalyticsEvents.background_removal_completed, {
           tool_name: "remove_background",
         });
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Segmentation failed. Try a smaller image or another photo."
-        );
-        setProgress("");
+      } catch (e) {
+        if (opId !== opIdRef.current) return;
+        if (e instanceof DOMException && e.name === "AbortError") {
+          setProgress("Cancelled");
+          setProgressView(null);
+          progressViewRef.current = null;
+        } else {
+          track(AnalyticsEvents.background_removal_failed, {
+            tool_name: "remove_background",
+          });
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Segmentation failed. Try a smaller image or another photo."
+          );
+          setProgress("");
+          setProgressView(null);
+          progressViewRef.current = null;
+        }
+      } finally {
+        if (opId === opIdRef.current) setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    },
+    [applyProgress]
+  );
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -453,18 +511,44 @@ export default function RemoveBgWorkspace({
           aria-modal="true"
           aria-label="Remove background editor"
         >
-          <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5 sm:gap-3 sm:px-5">
-            <Link href="/" className="ff-brand shrink-0 text-base">
-              <BrandLogo variant="auto" size="sm" />
-            </Link>
-            <ToolSwitcher size="compact" className="min-w-0 flex-1 justify-center sm:flex-none" />
-            <Button
-              variant="outline"
-              className="min-h-11 shrink-0"
-              onClick={resetAll}
-            >
-              New image
-            </Button>
+          <header className="ff-editor-header shrink-0 border-b border-border px-3 py-2.5 sm:px-5">
+            {/* Desktop: single row */}
+            <div className="hidden items-center gap-3 md:flex">
+              <Link href="/" className="ff-brand shrink-0 text-base">
+                <BrandLogo variant="auto" size="sm" />
+              </Link>
+              <ToolSwitcher className="min-w-0" />
+              <div className="ml-auto">
+                <Button
+                  variant="outline"
+                  className="min-h-11 shrink-0"
+                  onClick={resetAll}
+                >
+                  New image
+                </Button>
+              </div>
+            </div>
+            {/* Mobile: logo + New image, then full-width segmented control */}
+            <div className="flex flex-col gap-2.5 md:hidden">
+              <div className="flex items-center justify-between gap-3">
+                <Link href="/" className="ff-brand shrink-0 text-base">
+                  <BrandLogo variant="auto" size="sm" />
+                </Link>
+                <Button
+                  variant="outline"
+                  className="min-h-11 shrink-0 px-3"
+                  onClick={resetAll}
+                >
+                  New image
+                </Button>
+              </div>
+              <ToolSwitcher
+                size="compact"
+                fullWidth
+                shortLabels
+                className="w-full"
+              />
+            </div>
           </header>
 
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -499,10 +583,67 @@ export default function RemoveBgWorkspace({
                   </div>
                 </div>
                 {busy && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
-                    <p className="rounded-full bg-surface px-4 py-2 text-sm shadow">
-                      {progress || "Working…"}
-                    </p>
+                  <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 sm:inset-0 sm:items-center sm:bottom-auto">
+                    <div className="pointer-events-auto w-full max-w-sm rounded-2xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-forest">
+                            {progressView?.label || "Processing photo"}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {progressView?.detail ||
+                              progress ||
+                              "Working on your image…"}
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="pointer-events-auto min-h-9 shrink-0"
+                          onClick={() => abortRef.current?.abort()}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                      <div
+                        className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-border"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={
+                          progressView && !progressView.indeterminate
+                            ? progressView.percent
+                            : undefined
+                        }
+                        aria-valuetext={formatProgressLine(
+                          progressView ||
+                            mapSegmentationProgress(null)
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "h-full rounded-full bg-forest transition-[width] duration-500 ease-out",
+                            progressView?.indeterminate &&
+                              "ff-progress-indeterminate w-1/3"
+                          )}
+                          style={
+                            progressView && !progressView.indeterminate
+                              ? {
+                                  width: `${Math.max(
+                                    4,
+                                    Math.min(100, progressView.percent)
+                                  )}%`,
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                      {!progressView?.indeterminate && progressView && (
+                        <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">
+                          {progressView.percent}%
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

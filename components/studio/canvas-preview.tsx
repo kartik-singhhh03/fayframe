@@ -124,16 +124,16 @@ export default function CanvasPreview({
   const showLayers = isImageSetupDone && !showBefore;
   const filterCss = viewportCssFilter(vp);
 
-  return (
-    <div className={cn("ff-canvas-wrap", fillHeight && "ff-canvas-wrap--fill", className)}>
-      {(isProcessing || !isImageSetupDone) && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/70">
-          <span className="flex items-center gap-2 text-sm">
-            <ReloadIcon className="animate-spin" /> Detecting subject…
-          </span>
-        </div>
-      )}
+  const detecting = Boolean(selectedImage) && (isProcessing || !isImageSetupDone);
 
+  return (
+    <div
+      className={cn(
+        "ff-canvas-wrap relative",
+        fillHeight && "ff-canvas-wrap--fill",
+        className
+      )}
+    >
       <div
         className={cn(
           "relative mx-auto w-full",
@@ -153,16 +153,17 @@ export default function CanvasPreview({
             filter: filterCss,
           }}
         >
-          {isImageSetupDone && (
-            <Image
-              src={selectedImage}
-              alt="Original"
-              fill
-              className="object-contain"
-              unoptimized
-              sizes="(max-width: 768px) 100vw, 60vw"
-            />
-          )}
+          {/* Always show the uploaded photo as soon as it is available —
+              never leave a blank canvas while subject detection runs. */}
+          <Image
+            src={selectedImage}
+            alt="Original"
+            fill
+            className="object-contain"
+            unoptimized
+            priority
+            sizes="(max-width: 768px) 100vw, 60vw"
+          />
 
           {showLayers &&
             behind.map((textSet) => (
@@ -195,6 +196,22 @@ export default function CanvasPreview({
             ))}
         </div>
       </div>
+
+      {detecting && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3 sm:inset-0 sm:items-center sm:bottom-auto">
+          <span className="flex max-w-[min(100%,22rem)] items-center gap-2 rounded-full border border-border bg-surface/95 px-4 py-2 text-sm shadow-md backdrop-blur-sm">
+            <ReloadIcon className="h-4 w-4 shrink-0 animate-spin text-forest" />
+            <span className="text-left leading-snug">
+              <span className="block font-medium text-forest">
+                Detecting subject
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Your photo stays visible while the mask is prepared…
+              </span>
+            </span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }

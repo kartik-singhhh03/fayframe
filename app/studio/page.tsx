@@ -403,53 +403,65 @@ function StudioWorkspace({
       </header>
 
       {/* —— Mobile header —— */}
-      <header className="ff-mobile-header flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
-        <Button
-          asChild
-          variant="ghost"
-          size="icon"
-          className="h-11 w-11 shrink-0"
-          aria-label="Back to home"
-        >
-          <Link href="/">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-forest">Text Behind</p>
-          <p className="truncate text-[11px] text-muted-foreground">
-            {saveLabel || "Editor"}
-          </p>
+      <header className="ff-mobile-header ff-editor-header border-b border-border px-3 py-2 md:hidden">
+        <div className="flex items-center gap-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            aria-label="Back to home"
+          >
+            <Link href="/">
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-forest">
+              Text Behind
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {saveLabel || "Editor"}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-11 w-11"
+            onClick={undo}
+            disabled={!canUndo}
+            aria-label="Undo"
+          >
+            <Undo2 className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-11 w-11"
+            onClick={redo}
+            disabled={!canRedo}
+            aria-label="Redo"
+          >
+            <Redo2 className="h-4 w-4" />
+          </Button>
+          <Button
+            size="icon"
+            className="h-11 w-11"
+            disabled={!state.isImageSetupDone}
+            onClick={() => setExportOpen(true)}
+            aria-label="Export"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
         </div>
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-11 w-11"
-          onClick={undo}
-          disabled={!canUndo}
-          aria-label="Undo"
-        >
-          <Undo2 className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-11 w-11"
-          onClick={redo}
-          disabled={!canRedo}
-          aria-label="Redo"
-        >
-          <Redo2 className="h-4 w-4" />
-        </Button>
-        <Button
-          size="icon"
-          className="h-11 w-11"
-          disabled={!state.isImageSetupDone}
-          onClick={() => setExportOpen(true)}
-          aria-label="Export"
-        >
-          <Download className="h-4 w-4" />
-        </Button>
+        <div className="mt-2">
+          <ToolSwitcher
+            size="compact"
+            fullWidth
+            shortLabels
+            className="w-full"
+          />
+        </div>
       </header>
 
       {/* —— Desktop / tablet layout —— */}
