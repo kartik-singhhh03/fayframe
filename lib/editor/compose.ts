@@ -1,11 +1,7 @@
 import type { ImageViewport, TextSet } from "./types";
 import { DEFAULT_IMAGE_VIEWPORT } from "./types";
 import { buildCanvasFont, ensureFontsLoaded } from "./font-loader";
-import {
-  createManagedObjectUrl,
-  loadDrawable,
-  type LoadedDrawable,
-} from "./image-source";
+import { loadDrawable, type LoadedDrawable } from "./image-source";
 
 export interface ComposeOptions {
   canvas: HTMLCanvasElement;
@@ -307,13 +303,22 @@ function applyViewportTransform(
   ctx.translate(-width / 2, -height / 2);
 }
 
+export type ComposeResult = {
+  width: number;
+  height: number;
+};
+
 /**
  * Text Behind composition order:
  * background → behind text → (optional midground) → foreground cutout → front text → overlay
  *
  * Crop/zoom/pan/rotate/flip/filters apply identically to original and cutout.
+ * Pixels remain on `canvas` — callers should encode/scale that canvas directly
+ * instead of re-decoding a blob URL (critical on Android).
  */
-export async function composeScene(options: ComposeOptions): Promise<string> {
+export async function composeScene(
+  options: ComposeOptions
+): Promise<ComposeResult> {
   const {
     canvas,
     backgroundSrc,
@@ -349,8 +354,18 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
     const cropW = Math.max(1, srcW * (1 - cL - cR));
     const cropH = Math.max(1, srcH * (1 - cT - cB));
 
-    canvas.width = Math.round(cropW);
-    canvas.height = Math.round(cropH);
+    // Guard against pathological mobile-camera dimensions that OOM canvas.
+    const maxEdge = 8192;
+    let outW = Math.round(cropW);
+    let outH = Math.round(cropH);
+    if (outW > maxEdge || outH > maxEdge) {
+      const scale = maxEdge / Math.max(outW, outH);
+      outW = Math.max(1, Math.round(outW * scale));
+      outH = Math.max(1, Math.round(outH * scale));
+    }
+
+    canvas.width = outW;
+    canvas.height = outH;
 
     ctx.save();
     ctx.filter = cssFilter(viewport);
@@ -400,24 +415,11 @@ export async function composeScene(options: ComposeOptions): Promise<string> {
 
     ctx.restore();
 
-    // Prefer blob over giant data URLs on mobile (memory).
-    try {
-      const blob = await new Promise<Blob | null>((res) =>
-        canvas.toBlob((b) => res(b), "image/png")
-      );
-      if (blob && blob.size > 0) {
-        return createManagedObjectUrl(blob);
-      }
-    } catch {
-      /* fall through to data URL */
+    if (!canvas.width || !canvas.height) {
+      throw new Error("Composition canvas has zero size.");
     }
-    try {
-      return canvas.toDataURL("image/png");
-    } catch {
-      throw new Error(
-        "Could not encode the composition. Try a smaller export size or close other apps and retry."
-      );
-    }
+
+    return { width: canvas.width, height: canvas.height };
   } finally {
     bg?.close();
     fg?.close();

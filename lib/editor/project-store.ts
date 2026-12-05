@@ -134,6 +134,15 @@ async function resolveBlob(url: string | null): Promise<Blob | null> {
   return ensureBlobFromUrl(url);
 }
 
+/** Skip persisting enormous camera files that blow mobile IDB quotas. */
+const MAX_PERSIST_BYTES = 12 * 1024 * 1024;
+
+function cappedBlob(blob: Blob | null): Blob | null {
+  if (!blob) return null;
+  if (blob.size > MAX_PERSIST_BYTES) return null;
+  return blob;
+}
+
 export async function saveActiveProject(scene: SceneState) {
   const db = await getDb();
   const [originalBlob, cutoutBlob, refinedBlob] = await Promise.all([
@@ -142,23 +151,35 @@ export async function saveActiveProject(scene: SceneState) {
     resolveBlob(scene.refinedCutoutUrl),
   ]);
 
-  await db.put("projects", {
-    id: ACTIVE_ID,
-    updatedAt: Date.now(),
-    scene: {
-      ...scene,
-      // Do not persist ephemeral blob: URLs — restore from Blobs on load.
-      selectedImage: null,
-      removedBgImageUrl: null,
-      refinedCutoutUrl: null,
-    },
-    originalBlob,
-    cutoutBlob,
-    refinedBlob,
-    originalDataUrl: null,
-    cutoutDataUrl: null,
-    refinedDataUrl: null,
-  });
+  try {
+    await db.put("projects", {
+      id: ACTIVE_ID,
+      updatedAt: Date.now(),
+      scene: {
+        ...scene,
+        // Do not persist ephemeral blob: URLs — restore from Blobs on load.
+        selectedImage: null,
+        removedBgImageUrl: null,
+        refinedCutoutUrl: null,
+      },
+      originalBlob: cappedBlob(originalBlob),
+      cutoutBlob: cappedBlob(cutoutBlob),
+      refinedBlob: cappedBlob(refinedBlob),
+      originalDataUrl: null,
+      cutoutDataUrl: null,
+      refinedDataUrl: null,
+    });
+  } catch (err) {
+    // Surface quota distinctly so UI can avoid alarming "Autosave failed"
+    // when the live session is still fine for export.
+    if (
+      err instanceof DOMException &&
+      (err.name === "QuotaExceededError" || err.name === "NS_ERROR_DOM_QUOTA_REACHED")
+    ) {
+      throw err;
+    }
+    throw err;
+  }
 }
 
 async function blobToManagedUrl(

@@ -1,20 +1,56 @@
 /**
  * Reliable image sources for preview + export.
  *
- * Android Chrome often fails `new Image()` + blob:/data: reloads even when an
- * <img> still paints from a cached decode. Keep Blobs in a registry and prefer
- * createImageBitmap / fresh object URLs for canvas export.
+ * Android Chrome often fails a *second* decode of the same large camera JPEG
+ * (createImageBitmap / new Image) even while an <img> still paints. We therefore:
+ * 1. Keep Blobs in a registry.
+ * 2. Cache successfully decoded HTMLImageElements from the live preview.
+ * 3. Prefer those decoded elements for export drawImage().
  */
 
 export type LoadedDrawable = {
   source: CanvasImageSource;
   width: number;
   height: number;
-  /** Release ImageBitmap / temporary object URLs after draw. */
+  /** Release ImageBitmap / temporary object URLs after draw. Never revokes preview URLs. */
   close: () => void;
 };
 
+export type ExportDiag = {
+  phase: string;
+  srcKind?: string;
+  mime?: string;
+  blobBytes?: number;
+  width?: number;
+  height?: number;
+  registryHit?: boolean;
+  decodedHit?: boolean;
+  bitmapOk?: boolean;
+  errorName?: string;
+  errorMessage?: string;
+};
+
 const blobRegistry = new Map<string, Blob>();
+/** Live preview <img> elements that already decoded successfully for a URL. */
+const decodedElements = new Map<string, HTMLImageElement>();
+
+function diagEnabled() {
+  try {
+    return (
+      process.env.NODE_ENV !== "production" ||
+      (typeof window !== "undefined" &&
+        window.localStorage?.getItem("ff_export_debug") === "1")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function logExportDiag(entry: ExportDiag) {
+  if (!diagEnabled()) return;
+  // Metadata only — never log bytes/pixels/PII.
+  console.info("[fayframe export]", entry);
+}
 
 export function registerObjectUrl(url: string, blob: Blob) {
   if (url.startsWith("blob:")) {
@@ -25,12 +61,47 @@ export function registerObjectUrl(url: string, blob: Blob) {
 export function unregisterObjectUrl(url: string | null | undefined) {
   if (url && url.startsWith("blob:")) {
     blobRegistry.delete(url);
+    decodedElements.delete(url);
   }
 }
 
 export function getRegisteredBlob(url: string | null | undefined): Blob | null {
   if (!url) return null;
   return blobRegistry.get(url) ?? null;
+}
+
+/**
+ * Called by preview <img onLoad>. Export reuses this element so Android does
+ * not have to decode the same photo again.
+ */
+export function registerDecodedImage(url: string, img: HTMLImageElement) {
+  if (!url || !img) return;
+  if (!(img.naturalWidth || img.width)) return;
+  decodedElements.set(url, img);
+  logExportDiag({
+    phase: "register-decoded",
+    srcKind: url.slice(0, 12),
+    width: img.naturalWidth || img.width,
+    height: img.naturalHeight || img.height,
+    decodedHit: true,
+  });
+}
+
+export function unregisterDecodedImage(url: string | null | undefined) {
+  if (url) decodedElements.delete(url);
+}
+
+export function getDecodedImage(
+  url: string | null | undefined
+): HTMLImageElement | null {
+  if (!url) return null;
+  const img = decodedElements.get(url);
+  if (!img) return null;
+  if (!img.complete || !(img.naturalWidth || img.width)) {
+    decodedElements.delete(url);
+    return null;
+  }
+  return img;
 }
 
 export function createManagedObjectUrl(blob: Blob): string {
@@ -49,6 +120,16 @@ export function revokeManagedObjectUrl(url: string | null | undefined) {
   }
 }
 
+function srcKind(src: string | Blob | File): string {
+  if (typeof src !== "string") {
+    return src instanceof File ? `File(${src.type || "unknown"})` : `Blob(${src.type || "unknown"})`;
+  }
+  if (src.startsWith("blob:")) return "blob-url";
+  if (src.startsWith("data:")) return "data-url";
+  if (src.startsWith("/")) return "relative";
+  return "remote";
+}
+
 async function blobFromSrc(src: string): Promise<Blob> {
   const registered = blobRegistry.get(src);
   if (registered && registered.size > 0) return registered;
@@ -60,17 +141,23 @@ async function blobFromSrc(src: string): Promise<Blob> {
     }
     const blob = await res.blob();
     if (!blob || blob.size < 1) {
-      throw new Error("empty");
+      throw new Error("empty blob");
     }
     if (src.startsWith("blob:")) {
       registerObjectUrl(src, blob);
     }
     return blob;
-  } catch {
+  } catch (err) {
+    const cause = err instanceof Error ? err.message : String(err);
+    logExportDiag({
+      phase: "blob-from-src-failed",
+      srcKind: srcKind(src),
+      errorMessage: cause,
+    });
     throw new Error(
       src.startsWith("blob:")
-        ? "The project photo is no longer available in memory. Re-upload the photo and try again."
-        : "Could not read the project image. Re-upload the photo and try again."
+        ? `The project photo is no longer available in memory (${cause}).`
+        : `Could not read the project image (${cause}).`
     );
   }
 }
@@ -84,13 +171,9 @@ function loadHtmlImage(
     if (opts?.crossOrigin) {
       img.crossOrigin = "anonymous";
     }
-    const fail = () =>
-      reject(
-        new Error(
-          "Could not decode the project image. Try a smaller JPG/PNG or re-upload."
-        )
-      );
-    img.onerror = fail;
+    img.onerror = () => {
+      reject(new Error(`HTMLImageElement.onerror for ${srcKind(src)}`));
+    };
     img.onload = () => {
       const finish = () => {
         if (!(img.naturalWidth || img.width)) {
@@ -99,8 +182,13 @@ function loadHtmlImage(
         }
         resolve(img);
       };
+      // decode() can reject on Android even when onload fired with valid pixels —
+      // treat decode failure as soft and still use the element if dimensions exist.
       if (typeof img.decode === "function") {
-        img.decode().then(finish).catch(finish);
+        img
+          .decode()
+          .then(finish)
+          .catch(() => finish());
       } else {
         finish();
       }
@@ -109,59 +197,146 @@ function loadHtmlImage(
   });
 }
 
-async function drawableFromBlob(blob: Blob): Promise<LoadedDrawable> {
-  if (typeof createImageBitmap === "function") {
+async function tryCreateImageBitmap(blob: Blob): Promise<ImageBitmap | null> {
+  if (typeof createImageBitmap !== "function") return null;
+
+  const attempts: ImageBitmapOptions[] = [
+    {},
+    // Honour EXIF orientation from phone cameras when supported.
+    { imageOrientation: "from-image" } as ImageBitmapOptions,
+  ];
+
+  for (const opts of attempts) {
     try {
-      const bitmap = await createImageBitmap(blob);
+      const bitmap =
+        Object.keys(opts).length > 0
+          ? await createImageBitmap(blob, opts)
+          : await createImageBitmap(blob);
       if (!bitmap.width || !bitmap.height) {
         bitmap.close();
-        throw new Error("zero size bitmap");
+        continue;
       }
-      return {
-        source: bitmap,
-        width: bitmap.width,
-        height: bitmap.height,
-        close: () => {
-          try {
-            bitmap.close();
-          } catch {
-            /* ignore */
-          }
-        },
-      };
-    } catch {
-      /* fall through to HTMLImageElement */
+      return bitmap;
+    } catch (err) {
+      logExportDiag({
+        phase: "createImageBitmap-failed",
+        mime: blob.type || "unknown",
+        blobBytes: blob.size,
+        errorName: err instanceof Error ? err.name : "unknown",
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return null;
+}
+
+function drawableFromElement(img: HTMLImageElement): LoadedDrawable {
+  return {
+    source: img,
+    width: img.naturalWidth || img.width,
+    height: img.naturalHeight || img.height,
+    // Preview-owned element — never revoke its URL here.
+    close: () => undefined,
+  };
+}
+
+async function drawableFromBlob(
+  blob: Blob,
+  preferredUrl?: string
+): Promise<LoadedDrawable> {
+  logExportDiag({
+    phase: "drawable-from-blob",
+    mime: blob.type || "unknown",
+    blobBytes: blob.size,
+    registryHit: Boolean(preferredUrl && blobRegistry.has(preferredUrl)),
+  });
+
+  // 1) Prefer an already-decoded preview element for this URL (Android-critical).
+  if (preferredUrl) {
+    const existing = getDecodedImage(preferredUrl);
+    if (existing) {
+      logExportDiag({
+        phase: "reuse-decoded-element",
+        width: existing.naturalWidth,
+        height: existing.naturalHeight,
+        decodedHit: true,
+      });
+      return drawableFromElement(existing);
     }
   }
 
-  const tempUrl = URL.createObjectURL(blob);
-  try {
-    const img = await loadHtmlImage(tempUrl);
+  // 2) createImageBitmap
+  const bitmap = await tryCreateImageBitmap(blob);
+  if (bitmap) {
+    logExportDiag({
+      phase: "bitmap-ok",
+      width: bitmap.width,
+      height: bitmap.height,
+      bitmapOk: true,
+    });
     return {
-      source: img,
-      width: img.naturalWidth || img.width,
-      height: img.naturalHeight || img.height,
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
       close: () => {
         try {
-          URL.revokeObjectURL(tempUrl);
+          bitmap.close();
         } catch {
           /* ignore */
         }
       },
     };
-  } catch (err) {
-    try {
-      URL.revokeObjectURL(tempUrl);
-    } catch {
-      /* ignore */
+  }
+
+  // 3) HTMLImageElement via the *same* managed URL the preview uses (if any),
+  //    else a fresh object URL.
+  const url = preferredUrl?.startsWith("blob:")
+    ? preferredUrl
+    : URL.createObjectURL(blob);
+  const createdTemp = url !== preferredUrl;
+  try {
+    const img = await loadHtmlImage(url);
+    if (preferredUrl) {
+      registerDecodedImage(preferredUrl, img);
     }
-    throw err;
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      close: () => {
+        if (createdTemp) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+    };
+  } catch (err) {
+    if (createdTemp) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* ignore */
+      }
+    }
+    const cause = err instanceof Error ? err.message : String(err);
+    logExportDiag({
+      phase: "html-image-failed",
+      mime: blob.type || "unknown",
+      blobBytes: blob.size,
+      errorMessage: cause,
+    });
+    throw new Error(
+      `Could not prepare the project image for export (${cause}). If the preview looks fine, tap Download again. Otherwise try a smaller JPG.`
+    );
   }
 }
 
 /**
  * Load a canvas-drawable image from a blob URL, data URL, same-origin path,
- * remote URL, Blob, or File.
+ * remote URL, Blob, or File. Prefers preview-decoded HTMLImageElements.
  */
 export async function loadDrawable(
   src: string | Blob | File | null | undefined
@@ -170,23 +345,35 @@ export async function loadDrawable(
     throw new Error("Missing image source for export.");
   }
 
+  logExportDiag({ phase: "loadDrawable", srcKind: srcKind(src) });
+
+  if (typeof src === "string") {
+    const decoded = getDecodedImage(src);
+    if (decoded) {
+      logExportDiag({
+        phase: "loadDrawable-decoded-hit",
+        srcKind: srcKind(src),
+        width: decoded.naturalWidth,
+        height: decoded.naturalHeight,
+        decodedHit: true,
+      });
+      return drawableFromElement(decoded);
+    }
+  }
+
   if (typeof src !== "string") {
     return drawableFromBlob(src);
   }
 
   if (src.startsWith("blob:") || src.startsWith("data:")) {
     const blob = await blobFromSrc(src);
-    return drawableFromBlob(blob);
+    return drawableFromBlob(blob, src.startsWith("blob:") ? src : undefined);
   }
 
   const isRelative = src.startsWith("/");
   const img = await loadHtmlImage(src, { crossOrigin: !isRelative });
-  return {
-    source: img,
-    width: img.naturalWidth || img.width,
-    height: img.naturalHeight || img.height,
-    close: () => undefined,
-  };
+  registerDecodedImage(src, img);
+  return drawableFromElement(img);
 }
 
 /** Convert a data URL to a Blob (for IDB restore / registry). */
@@ -200,7 +387,11 @@ export async function ensureBlobFromUrl(
 ): Promise<Blob | null> {
   if (!url) return null;
   if (url.startsWith("blob:") || url.startsWith("data:")) {
-    return blobFromSrc(url);
+    try {
+      return await blobFromSrc(url);
+    } catch {
+      return null;
+    }
   }
   try {
     const res = await fetch(url);

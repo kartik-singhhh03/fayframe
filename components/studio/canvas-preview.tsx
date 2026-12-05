@@ -8,6 +8,7 @@ import {
   ensureFontLoaded,
   quoteFontFamily,
 } from "@/lib/editor/font-loader";
+import { registerDecodedImage } from "@/lib/editor/image-source";
 import { useScene } from "@/lib/editor/scene-context";
 import type { TextSet } from "@/lib/editor/types";
 import { cn } from "@/lib/utils";
@@ -75,15 +76,29 @@ function PreviewImage({
   zIndex?: number;
 }) {
   const local = src.startsWith("blob:") || src.startsWith("data:");
+  const onDecoded = (el: HTMLImageElement | null) => {
+    if (!el) return;
+    // Register as soon as the element is mounted if already complete,
+    // and again on load — export reuses this decoded drawable.
+    const register = () => {
+      if (el.naturalWidth || el.width) {
+        registerDecodedImage(src, el);
+      }
+    };
+    if (el.complete) register();
+  };
+
   if (local) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        ref={onDecoded}
         src={src}
         alt={alt}
         className="absolute inset-0 h-full w-full object-contain"
         style={zIndex != null ? { zIndex } : undefined}
         draggable={false}
+        onLoad={(e) => registerDecodedImage(src, e.currentTarget)}
       />
     );
   }
@@ -97,6 +112,7 @@ function PreviewImage({
       unoptimized
       priority
       sizes="(max-width: 768px) 100vw, 60vw"
+      onLoadingComplete={(img) => registerDecodedImage(src, img)}
     />
   );
 }

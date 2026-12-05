@@ -28,7 +28,10 @@ import {
   segmentSubject,
   validateImageFile,
 } from "@/lib/editor/segmentation";
-import { createManagedObjectUrl } from "@/lib/editor/image-source";
+import {
+  createManagedObjectUrl,
+  registerDecodedImage,
+} from "@/lib/editor/image-source";
 import {
   formatProgressLine,
   mapSegmentationProgress,
@@ -663,6 +666,13 @@ export default function RemoveBgWorkspace({
                           : "Background removed cutout"
                       }
                       className="max-h-full max-w-full object-contain"
+                      onLoad={(e) => {
+                        const src =
+                          showBefore || !activeCutout
+                            ? originalUrl
+                            : activeCutout;
+                        if (src) registerDecodedImage(src, e.currentTarget);
+                      }}
                     />
                   </div>
                 </div>

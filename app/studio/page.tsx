@@ -179,13 +179,27 @@ function StudioWorkspace({
   }, [hydrateScene]);
 
   // Autosave as soon as an image exists (not only after mask) so OAuth
-  // redirects do not lose the guest draft.
+  // redirects do not lose the guest draft. Quota failures must not block export.
   useEffect(() => {
     if (!state.selectedImage) return;
     const timer = window.setTimeout(() => {
       saveActiveProject(state)
         .then(() => setSaveLabel("Saved locally"))
-        .catch(() => setSaveLabel("Autosave failed"));
+        .catch((err) => {
+          const name = err instanceof Error ? err.name : "";
+          const msg = err instanceof Error ? err.message : String(err);
+          if (
+            name === "QuotaExceededError" ||
+            /quota|storage|full/i.test(msg)
+          ) {
+            setSaveLabel("Local save skipped (storage full)");
+          } else {
+            setSaveLabel("Autosave failed");
+          }
+          if (process.env.NODE_ENV !== "production") {
+            console.warn("[fayframe autosave]", name || msg);
+          }
+        });
     }, 800);
     return () => window.clearTimeout(timer);
   }, [state]);
