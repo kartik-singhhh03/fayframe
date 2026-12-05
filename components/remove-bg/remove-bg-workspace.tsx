@@ -252,15 +252,28 @@ export default function RemoveBgWorkspace({
     [applyProgress]
   );
 
-  const onFile = async (file: File | undefined) => {
+  const onFile = async (
+    file: File | undefined,
+    fileSource: "gallery" | "camera" | "drag_drop" | "sample" | "unknown" = "unknown"
+  ) => {
     if (!file) return;
+    track(AnalyticsEvents.image_upload_started, {
+      tool_name: "remove_background",
+      file_source: fileSource,
+    });
     const invalid = validateImageFile(file);
     if (invalid) {
+      track(AnalyticsEvents.image_upload_failed, {
+        tool_name: "remove_background",
+        file_source: fileSource,
+        file_type: fileTypeCategory(file.type || file.name),
+      });
       setError(invalid);
       return;
     }
     track(AnalyticsEvents.image_upload_completed, {
       tool_name: "remove_background",
+      file_source: fileSource,
       file_type: fileTypeCategory(file.type || file.name),
       image_size_bucket: imageSizeBucket(file.size),
     });
@@ -274,6 +287,10 @@ export default function RemoveBgWorkspace({
     try {
       // Prefer bundled demo cutout when present (no model download); still local-only.
       if (sample.cutoutSrc) {
+        track(AnalyticsEvents.image_upload_started, {
+          tool_name: "remove_background",
+          file_source: "sample",
+        });
         resetAll();
         const [srcFile, cutRes] = await Promise.all([
           fetchSampleAsFile(sample),
@@ -286,11 +303,21 @@ export default function RemoveBgWorkspace({
         setOriginalUrl(url);
         setCutoutUrl(cutUrl);
         setProgress("Done");
+        track(AnalyticsEvents.image_upload_completed, {
+          tool_name: "remove_background",
+          file_source: "sample",
+          file_type: fileTypeCategory(srcFile.type || srcFile.name),
+          image_size_bucket: imageSizeBucket(srcFile.size),
+        });
         return;
       }
       const file = await fetchSampleAsFile(sample);
-      await onFile(file);
+      await onFile(file, "sample");
     } catch (e) {
+      track(AnalyticsEvents.image_upload_failed, {
+        tool_name: "remove_background",
+        file_source: "sample",
+      });
       setError(e instanceof Error ? e.message : "Sample failed to load");
     }
   };
@@ -299,6 +326,15 @@ export default function RemoveBgWorkspace({
     if (!activeCutout) return;
     setExportProgress("Preparing…");
     setExportBytes(null);
+    const exportFormat = format.includes("webp")
+      ? "webp"
+      : format.includes("jpeg")
+        ? "jpeg"
+        : "png";
+    track(AnalyticsEvents.export_started, {
+      tool_name: "remove_background",
+      export_format: exportFormat,
+    });
     try {
       const size =
         CUTOUT_EXPORT_SIZES.find((s) => s.id === sizeId) ||
@@ -317,15 +353,17 @@ export default function RemoveBgWorkspace({
       a.download = result.filename;
       a.click();
       setExportProgress("Downloaded");
-      track(AnalyticsEvents.download_completed, {
+      // Single success event for funnels (download_completed remains in taxonomy
+      // for historical hits only — do not dual-fire).
+      track(AnalyticsEvents.export_completed, {
         tool_name: "remove_background",
-        export_format: format.includes("webp")
-          ? "webp"
-          : format.includes("jpeg")
-            ? "jpeg"
-            : "png",
+        export_format: exportFormat,
       });
     } catch (e) {
+      track(AnalyticsEvents.export_failed, {
+        tool_name: "remove_background",
+        export_format: exportFormat,
+      });
       setExportProgress(e instanceof Error ? e.message : "Export failed");
     }
   };
@@ -456,7 +494,7 @@ export default function RemoveBgWorkspace({
         accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
         className="hidden"
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          void onFile(e.target.files?.[0], "gallery");
           e.target.value = "";
         }}
       />
@@ -467,7 +505,7 @@ export default function RemoveBgWorkspace({
         capture="environment"
         className="hidden"
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          void onFile(e.target.files?.[0], "camera");
           e.target.value = "";
         }}
       />
@@ -475,20 +513,8 @@ export default function RemoveBgWorkspace({
       <PhotoSourceSheet
         open={photoSheetOpen}
         onClose={() => setPhotoSheetOpen(false)}
-        onPickGallery={() => {
-          track(AnalyticsEvents.image_upload_started, {
-            tool_name: "remove_background",
-            file_source: "gallery",
-          });
-          galleryInputRef.current?.click();
-        }}
-        onTakePhoto={() => {
-          track(AnalyticsEvents.image_upload_started, {
-            tool_name: "remove_background",
-            file_source: "camera",
-          });
-          cameraInputRef.current?.click();
-        }}
+        onPickGallery={() => galleryInputRef.current?.click()}
+        onTakePhoto={() => cameraInputRef.current?.click()}
       />
 
       {!originalUrl && (

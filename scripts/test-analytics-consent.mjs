@@ -193,6 +193,15 @@ const removeBgSrc = readFileSync(
 );
 assert.match(removeBgSrc, /background_changed/);
 assert.match(removeBgSrc, /mask_refinement_completed/);
+assert.match(removeBgSrc, /AnalyticsEvents\.export_started/);
+assert.match(removeBgSrc, /AnalyticsEvents\.export_completed/);
+assert.match(removeBgSrc, /AnalyticsEvents\.export_failed/);
+assert.match(removeBgSrc, /AnalyticsEvents\.image_upload_failed/);
+assert.match(removeBgSrc, /file_source:\s*"sample"/);
+assert.doesNotMatch(
+  removeBgSrc,
+  /track\(AnalyticsEvents\.download_completed/
+);
 
 const advertiseSrc = readFileSync(
   join(root, "components/sponsors/advertise-client.tsx"),
@@ -232,5 +241,23 @@ assert.match(fullReport, /G-DY9S0WD31Q/);
 assert.match(fullReport, /Measurement Protocol/);
 assert.match(fullReport, /BigQuery/);
 assert.match(fullReport, /Consent-managed/);
+
+const playbook = readFileSync(
+  join(root, "docs/analytics/FAYFRAME_GA4_REPORTING_PLAYBOOK.md"),
+  "utf8"
+);
+assert.match(playbook, /Demographic details/);
+assert.match(playbook, /Looker Studio/);
+assert.match(playbook, /Data retention/);
+assert.match(playbook, /Funnel A/);
+
+const advancedAudit = readFileSync(
+  join(root, "docs/analytics/FAYFRAME_GA4_ADVANCED_REPORTING_AUDIT.md"),
+  "utf8"
+);
+assert.match(advancedAudit, /Four-layer event status/);
+assert.match(advancedAudit, /Google Signals/);
+assert.match(advancedAudit, /Basic vs Advanced Consent Mode/);
+assert.match(advancedAudit, /do not dual-fire|Do not dual-fire/i);
 
 console.log("test-analytics-consent: ok");
