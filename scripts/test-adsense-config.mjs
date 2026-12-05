@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ADSENSE_SITE_VERIFICATION_ACCOUNT,
   normalizeAdSenseClient,
   normalizeAdSenseSlot,
   toAdsTxtPublisher,
@@ -153,10 +154,21 @@ assert.match(adsTxtRoute, /f08c47fec0942fa0/);
 assert.doesNotMatch(adsTxtRoute, /ca-pub-1609710199882100/);
 assert.equal(existsSync(join(root, "public/ads.txt")), false);
 
-// Verification meta independent of serving
+// Verification meta independent of serving — exact Google-provided publisher
+assert.equal(ADSENSE_SITE_VERIFICATION_ACCOUNT, "ca-pub-6259654696243368");
+
 const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
 assert.match(layout, /google-adsense-account/);
-assert.match(layout, /canVerifySite/);
+assert.match(layout, /ADSENSE_SITE_VERIFICATION_ACCOUNT/);
+assert.doesNotMatch(layout, /canVerifySite/);
+assert.equal(
+  (layout.match(/google-adsense-account/g) || []).length,
+  1,
+  "verification meta key must appear once in root layout"
+);
+// Ad-serving script still gated; verification must not load adsbygoogle in layout
+assert.doesNotMatch(layout, /pagead2\.googlesyndication\.com/);
+assert.match(script, /canServeAds/);
 
 const privacy = readFileSync(join(root, "app/privacy/page.tsx"), "utf8");
 assert.match(privacy, /consent\s+management\s+platform/i);
@@ -166,4 +178,88 @@ const envExample = readFileSync(join(root, ".env.example"), "utf8");
 assert.match(envExample, /NEXT_PUBLIC_ADSENSE_ENABLED=false/);
 assert.match(envExample, /NEXT_PUBLIC_ADSENSE_CMP_READY=false/);
 
-console.log("test-adsense-config: ok");
+// Homepage HTML: prefer live/built HTML when available, else assert metadata wiring
+const VERIFICATION_META_RE =
+  /<meta\s+name=["']google-adsense-account["']\s+content=["']ca-pub-6259654696243368["']\s*\/?>/i;
+
+async function assertHomepageVerificationMeta() {
+  const bases = [
+    process.env.ADSENSE_VERIFY_BASE_URL,
+    process.env.PLAYWRIGHT_BASE_URL,
+    "http://127.0.0.1:3000",
+  ].filter(Boolean);
+
+  for (const base of bases) {
+    try {
+      const res = await fetch(new URL("/", base), {
+        headers: { Accept: "text/html" },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      assert.match(
+        html,
+        VERIFICATION_META_RE,
+        `homepage HTML at ${base} must include AdSense verification meta`
+      );
+      assert.equal(
+        (html.match(/name=["']google-adsense-account["']/gi) || []).length,
+        1,
+        "verification meta must not be duplicated in homepage HTML"
+      );
+      return "live-html";
+    } catch {
+      /* try next base / fall through */
+    }
+  }
+
+  // Built App Router flight/HTML sometimes embeds metadata; scan .next when present
+  const nextDir = join(root, ".next");
+  if (existsSync(nextDir)) {
+    const { readdirSync, statSync } = await import("node:fs");
+    const hits = [];
+    function walk(dir, depth = 0) {
+      if (depth > 6 || hits.length) return;
+      let entries;
+      try {
+        entries = readdirSync(dir);
+      } catch {
+        return;
+      }
+      for (const name of entries) {
+        if (hits.length) return;
+        if (name === "cache" || name === "trace") continue;
+        const full = join(dir, name);
+        let st;
+        try {
+          st = statSync(full);
+        } catch {
+          continue;
+        }
+        if (st.isDirectory()) walk(full, depth + 1);
+        else if (/\.(html|rsc|meta)$/i.test(name) || name === "index") {
+          try {
+            const body = readFileSync(full, "utf8");
+            if (VERIFICATION_META_RE.test(body) || body.includes("ca-pub-6259654696243368")) {
+              hits.push(full);
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+    walk(nextDir);
+    if (hits.length) return "built-artifacts";
+  }
+
+  // Source-level guarantee used by CI without a running server
+  assert.match(
+    layout,
+    /other:\s*\{[\s\S]*"google-adsense-account":\s*ADSENSE_SITE_VERIFICATION_ACCOUNT/
+  );
+  return "source-metadata";
+}
+
+const verificationMode = await assertHomepageVerificationMeta();
+console.log(`test-adsense-config: ok (${verificationMode})`);

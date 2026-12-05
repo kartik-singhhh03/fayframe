@@ -10,7 +10,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import AdSenseScript from "@/components/ads/adsense-script";
 import AnalyticsShell from "@/components/analytics/analytics-shell";
 import ConsentModeBootstrap from "@/components/analytics/consent-mode-bootstrap";
-import { getAdSenseConfig } from "@/lib/ads/adsense-config";
+import { ADSENSE_SITE_VERIFICATION_ACCOUNT } from "@/lib/ads/adsense-config";
 import { getSiteUrl, SITE_NAME } from "@/lib/seo/site";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/seo/jsonld";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -44,7 +44,6 @@ const body = localFont({
 });
 
 const site = getSiteUrl();
-const adsense = getAdSenseConfig();
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
@@ -102,14 +101,10 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
 
-  // Site verification only — does not enable ad serving.
-  ...(adsense.canVerifySite && adsense.account
-    ? {
-        other: {
-          "google-adsense-account": adsense.account,
-        },
-      }
-    : {}),
+  // Site ownership verification only — does not load adsbygoogle or enable serving.
+  other: {
+    "google-adsense-account": ADSENSE_SITE_VERIFICATION_ACCOUNT,
+  },
 };
 
 export const viewport: Viewport = {

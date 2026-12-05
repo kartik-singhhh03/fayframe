@@ -23,6 +23,7 @@ export type AdSenseConfig = {
 };
 
 export {
+  ADSENSE_SITE_VERIFICATION_ACCOUNT,
   normalizeAdSenseClient,
   normalizeAdSenseSlot,
   toAdsTxtPublisher,
