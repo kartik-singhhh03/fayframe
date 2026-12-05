@@ -41,7 +41,8 @@ const picker = readFileSync(
   "utf8"
 );
 assert.match(picker, /ensureFontLoaded/);
-assert.match(picker, /requestProUpgrade/);
+assert.match(picker, /ALL_FONTS/);
+assert.doesNotMatch(picker, /requestProUpgrade/);
 assert.match(picker, /beginFontSelection/);
 
 const nextConfig = readFileSync(join(root, "next.config.mjs"), "utf8");

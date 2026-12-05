@@ -39,14 +39,12 @@ import {
 } from "@/constants/text-behind-presets";
 import { FEATURES, isFeatureEnabled } from "@/lib/config/features";
 import { profileIsPro } from "@/lib/billing/features";
-import {
-  canRunFreeGeneration,
-  formatFreeGenerationsLeft,
-  FREE_GENERATION_LIMIT,
-  safeImagesGenerated,
-} from "@/lib/billing/free-quota";
+import { FREE_GENERATION_LIMIT } from "@/lib/billing/free-quota";
+import { formatFreeDownloadsLeft } from "@/lib/billing/download-quota";
+import { useDownloadQuota } from "@/hooks/useDownloadQuota";
 import { normalizeProfile } from "@/lib/account/profile";
 import type { ExportFormat } from "@/lib/editor/export";
+import DownloadUpsellModal from "@/components/studio/download-upsell-modal";
 import {
   checkpointBeforeAuth,
   clearActiveProject,
@@ -133,6 +131,17 @@ function StudioWorkspace({
   const [maskOpen, setMaskOpen] = useState(false);
   const [saveLabel, setSaveLabel] = useState("");
   const [mobileTab, setMobileTab] = useState<InspectorTab | null>(null);
+  const [upsellOpen, setUpsellOpen] = useState(false);
+  const [upsellMode, setUpsellMode] = useState<"after_third" | "exhausted">(
+    "exhausted"
+  );
+  const {
+    quota: downloadQuota,
+    loading: downloadQuotaLoading,
+    error: downloadQuotaError,
+    consumeDownload,
+    refresh: refreshDownloadQuota,
+  } = useDownloadQuota();
   const {
     state,
     setMode,
@@ -246,27 +255,8 @@ function StudioWorkspace({
     galleryInputRef.current?.click();
   };
 
-  const consumeGenerationIfNeeded = async () => {
-    if (isPro || isLocalEditor) return;
-    const next = safeImagesGenerated(currentUser) + 1;
-    const updated: Profile = { ...currentUser, images_generated: next };
-    onProfileUpdate?.(updated);
-    if (currentUser.id === "guest" || currentUser.id === "local") return;
-    try {
-      await supabase
-        .from("profiles")
-        .update({ images_generated: next })
-        .eq("id", currentUser.id);
-    } catch {
-      /* keep local count; server retry can sync later */
-    }
-  };
-
   const runCompositionFromFile = async (file: File) => {
-    if (!canRunFreeGeneration(currentUser, isPro) && !isLocalEditor) {
-      setPayOpen(true);
-      return;
-    }
+    // Editing/upload is unlimited — only successful downloads consume quota.
     const typeCat = fileTypeCategory(file.type || file.name);
     const sizeBucket = imageSizeBucket(file.size);
     track(AnalyticsEvents.image_upload_completed, {
@@ -284,7 +274,6 @@ function StudioWorkspace({
         tool_name: "text_behind_image",
         file_type: typeCat,
       });
-      await consumeGenerationIfNeeded();
     } catch (error) {
       track(AnalyticsEvents.generation_failed, {
         tool_name: "text_behind_image",
@@ -318,13 +307,28 @@ function StudioWorkspace({
   };
 
   const onSample = async (sample: SampleImage) => {
-    if (!canRunFreeGeneration(currentUser, isPro) && !isLocalEditor) {
-      setPayOpen(true);
-      return;
-    }
     const file = await fetchSampleAsFile(sample);
     await processFile(file);
-    await consumeGenerationIfNeeded();
+  };
+
+  const openExport = () => {
+    if (
+      !isPro &&
+      !isLocalEditor &&
+      downloadQuota.ok &&
+      downloadQuota.exhausted
+    ) {
+      setUpsellMode("exhausted");
+      setUpsellOpen(true);
+      return;
+    }
+    setExportOpen(true);
+  };
+
+  const handleQuotaExhausted = (mode: "after_third" | "exhausted") => {
+    setUpsellMode(mode);
+    setUpsellOpen(true);
+    void refreshDownloadQuota();
   };
 
   const openRefine = () => {
@@ -360,7 +364,7 @@ function StudioWorkspace({
       <Button
         variant="default"
         className="min-h-11 min-w-[7.5rem] flex-1"
-        onClick={() => setExportOpen(true)}
+        onClick={openExport}
         disabled={!state.isImageSetupDone}
       >
         <Download className="mr-2 h-4 w-4" />
@@ -489,7 +493,7 @@ function StudioWorkspace({
             size="icon"
             className="h-11 w-11"
             disabled={!state.isImageSetupDone}
-            onClick={() => setExportOpen(true)}
+            onClick={openExport}
             aria-label="Export"
           >
             <Download className="h-4 w-4" />
@@ -527,11 +531,16 @@ function StudioWorkspace({
           </div>
           {!isPro && (
             <p className="text-xs text-muted-foreground" data-testid="free-quota-label">
-              {formatFreeGenerationsLeft(currentUser, {
-                isPro,
-                loading: quotaLoading,
-                error: quotaError,
-              })}
+              {formatFreeDownloadsLeft(
+                {
+                  ...downloadQuota,
+                  isPro,
+                },
+                {
+                  loading: downloadQuotaLoading || quotaLoading,
+                  error: downloadQuotaError || quotaError,
+                }
+              )}
               {currentUser.id === "guest"
                 ? " · Sign in to sync your account"
                 : ""}
@@ -576,11 +585,16 @@ function StudioWorkspace({
               className="mb-2 text-xs text-muted-foreground"
               data-testid="free-quota-label-mobile"
             >
-              {formatFreeGenerationsLeft(currentUser, {
-                isPro,
-                loading: quotaLoading,
-                error: quotaError,
-              })}
+              {formatFreeDownloadsLeft(
+                {
+                  ...downloadQuota,
+                  isPro,
+                },
+                {
+                  loading: downloadQuotaLoading || quotaLoading,
+                  error: downloadQuotaError || quotaError,
+                }
+              )}
               {currentUser.id === "guest"
                 ? " · Sign in to sync your account"
                 : ""}
@@ -640,7 +654,7 @@ function StudioWorkspace({
               className="min-h-12 flex-1"
               onClick={() => {
                 setMobileTab(null);
-                setExportOpen(true);
+                openExport();
               }}
               disabled={!state.isImageSetupDone}
             >
@@ -708,10 +722,26 @@ function StudioWorkspace({
         foregroundSrc={activeForegroundUrl}
         textSets={state.textSets}
         viewport={state.imageViewport}
-        isPro={isPro}
+        isPro={isPro || isLocalEditor}
         initialSizeId={state.exportSizeId || "original"}
         initialFormat={(state.exportFormat as ExportFormat) || "image/png"}
         onPrefsChange={setExportPrefs}
+        quota={downloadQuota}
+        quotaLoading={downloadQuotaLoading}
+        consumeDownload={async (toolName, idempotencyKey) =>
+          consumeDownload(toolName, idempotencyKey)
+        }
+        onQuotaExhausted={handleQuotaExhausted}
+      />
+
+      <DownloadUpsellModal
+        open={upsellOpen}
+        onOpenChange={setUpsellOpen}
+        mode={upsellMode}
+        onUpgrade={() => {
+          setUpsellOpen(false);
+          setPayOpen(true);
+        }}
       />
 
       {maskOpen && state.removedBgImageUrl && (

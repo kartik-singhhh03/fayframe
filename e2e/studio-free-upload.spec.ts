@@ -49,7 +49,7 @@ test.describe("Studio free upload gating", () => {
     const text = await label.first().innerText();
     expect(text).not.toMatch(/NaN/i);
     expect(text).toMatch(
-      /free generation|Checking free allowance|Couldn’t load/i
+      /free download|Checking free download|Couldn’t load|Pro · unlimited/i
     );
   });
 

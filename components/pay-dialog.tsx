@@ -235,7 +235,7 @@ const PayDialog: React.FC<PayDialogProps> = ({
                   <li className="flex space-x-2">
                     <Check className="mt-0.5 h-4 w-4 flex-shrink-0" />
                     <span className="text-muted-foreground">
-                      2 free generations / account
+                      3 free downloads / account
                     </span>
                   </li>
                   <li className="flex space-x-2">

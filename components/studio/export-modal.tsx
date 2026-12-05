@@ -21,7 +21,11 @@ import {
 } from "@/lib/editor/export";
 import { captureCompositionSnapshot } from "@/lib/editor/compose";
 import type { ImageViewport, TextSet } from "@/lib/editor/types";
-import { maxFreeExportEdge } from "@/lib/billing/features";
+import {
+  formatFreeDownloadsLeft,
+  newExportIdempotencyKey,
+  type DownloadQuotaState,
+} from "@/lib/billing/download-quota";
 import { track } from "@/lib/analytics/track";
 import { AnalyticsEvents } from "@/lib/analytics/events";
 
@@ -39,6 +43,20 @@ interface ExportModalProps {
   initialSizeId: string;
   initialFormat: ExportFormat;
   onPrefsChange?: (prefs: { sizeId?: string; format?: string }) => void;
+  quota?: DownloadQuotaState | null;
+  quotaLoading?: boolean;
+  /** Server-side consume after a validated export Blob is ready. */
+  consumeDownload?: (
+    toolName: string,
+    idempotencyKey: string
+  ) => Promise<{
+    ok: boolean;
+    status: number;
+    quota: DownloadQuotaState | null;
+    code: string;
+    message: string;
+  }>;
+  onQuotaExhausted?: (mode: "after_third" | "exhausted") => void;
 }
 
 export default function ExportModal({
@@ -54,6 +72,10 @@ export default function ExportModal({
   initialSizeId,
   initialFormat,
   onPrefsChange,
+  quota,
+  quotaLoading,
+  consumeDownload,
+  onQuotaExhausted,
 }: ExportModalProps) {
   const [sizeId, setSizeId] = useState(initialSizeId);
   const [format, setFormat] = useState<ExportFormat>(initialFormat);
@@ -70,7 +92,15 @@ export default function ExportModal({
     [sizeId]
   );
 
+  const quotaLabel = formatFreeDownloadsLeft(
+    quota
+      ? { ...quota, isPro: isPro || quota.isPro }
+      : { ok: false, isPro, downloadsRemaining: 0, exhausted: false },
+    { loading: quotaLoading, error: quota ? !quota.ok : false }
+  );
+
   const runExport = async () => {
+    if (busy) return;
     const liveCanvas = getCanvas?.() ?? canvas ?? null;
     setError("");
     setBusy(true);
@@ -107,28 +137,27 @@ export default function ExportModal({
       if (!backgroundSrc) {
         throw new Error("No photo loaded. Upload an image, then export.");
       }
-      if (format === "application/pdf" && !isPro) {
-        throw new Error("PDF export requires Pro");
-      }
-      const edge =
-        size.id === "custom"
-          ? Math.max(customW, customH)
-          : Math.max(size.width || 0, size.height || 0);
-      if (!isPro && edge > maxFreeExportEdge() && size.id !== "original") {
-        throw new Error(
-          `Free plan exports are limited to ${maxFreeExportEdge()}px on the long edge. Upgrade for HD.`
-        );
+
+      if (
+        !isPro &&
+        quota &&
+        quota.ok &&
+        !quota.isPro &&
+        quota.exhausted
+      ) {
+        onOpenChange(false);
+        onQuotaExhausted?.("exhausted");
+        return;
       }
 
-      // Freeze the live editor state at click — never export a stale closure.
       const snapshot = captureCompositionSnapshot({
         backgroundSrc,
         foregroundSrc,
         textSets,
         viewport,
       });
-      const expectedText = snapshot.textSets.map((t) => t.text).join("\n");
 
+      setProgress("Rendering composition…");
       const result = await exportTextBehind({
         canvas: liveCanvas,
         backgroundSrc,
@@ -145,17 +174,56 @@ export default function ExportModal({
         onProgress: setProgress,
       });
 
-      if (result.textFingerprint !== snapshot.textSets.map((t) => `${t.id}:${t.text}`).join("|")) {
+      if (
+        result.textFingerprint !==
+        snapshot.textSets.map((t) => `${t.id}:${t.text}`).join("|")
+      ) {
         throw new Error(
           "Export used a different text layer than the editor. Close Export and try again."
         );
       }
-      void expectedText;
+
+      // Authoritative consume only after a validated Blob exists.
+      if (consumeDownload && !isPro) {
+        setProgress("Confirming download allowance…");
+        const idempotencyKey = newExportIdempotencyKey();
+        const consumed = await consumeDownload(
+          "text_behind_image",
+          idempotencyKey
+        );
+        if (!consumed.ok) {
+          if (
+            consumed.code === "quota_exhausted" ||
+            consumed.status === 402
+          ) {
+            onOpenChange(false);
+            onQuotaExhausted?.("exhausted");
+            return;
+          }
+          throw new Error(
+            consumed.message ||
+              "Could not verify download allowance. Try again in a moment."
+          );
+        }
+        setBytes(result.bytes);
+        setProgress(`Downloading ${result.width}×${result.height}…`);
+        downloadExport(result.dataUrl, result.filename);
+        onPrefsChange?.({ sizeId, format });
+        setProgress("Done");
+        track(AnalyticsEvents.export_completed, {
+          tool_name: "text_behind_image",
+          export_format: exportFormat,
+          export_preset: exportPreset,
+        });
+        if (consumed.quota?.exhausted) {
+          onOpenChange(false);
+          onQuotaExhausted?.("after_third");
+        }
+        return;
+      }
 
       setBytes(result.bytes);
-      setProgress(
-        `Downloading ${result.width}×${result.height}…`
-      );
+      setProgress(`Downloading ${result.width}×${result.height}…`);
       downloadExport(result.dataUrl, result.filename);
       onPrefsChange?.({ sizeId, format });
       setProgress("Done");
@@ -195,6 +263,13 @@ export default function ExportModal({
           </DialogDescription>
         </DialogHeader>
 
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="export-quota-label"
+        >
+          {quotaLabel}
+        </p>
+
         <div className="grid gap-3">
           <label className="grid gap-1.5 text-sm">
             <span className="text-muted-foreground">Size</span>
@@ -206,7 +281,6 @@ export default function ExportModal({
               {EXPORT_SIZES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
-                  {s.category === "print" && !isPro ? " (Pro)" : ""}
                 </option>
               ))}
             </select>
@@ -247,9 +321,8 @@ export default function ExportModal({
               onChange={(e) => setFormat(e.target.value as ExportFormat)}
             >
               {EXPORT_FORMATS.map((f) => (
-                <option key={f.id} value={f.id} disabled={f.pro && !isPro}>
+                <option key={f.id} value={f.id}>
                   {f.label}
-                  {f.pro && !isPro ? " (Pro)" : ""}
                 </option>
               ))}
             </select>
@@ -290,12 +363,13 @@ export default function ExportModal({
             variant="outline"
             className="min-h-12"
             onClick={() => onOpenChange(false)}
+            disabled={busy}
           >
             Cancel
           </Button>
           <Button
             className="min-h-12"
-            onClick={runExport}
+            onClick={() => void runExport()}
             disabled={busy || !backgroundSrc}
           >
             {busy ? "Exporting…" : "Download"}

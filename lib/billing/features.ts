@@ -30,9 +30,19 @@ export function canUseFeature(
   profile: { paid?: boolean | null; subscription_status?: string | null } | null
 ) {
   if (profileIsPro(profile)) return true;
-  // Basic local mask refine is free for Remove Background + Text Behind.
-  if (feature === "mask_refine") return true;
-  // Free users keep core Text Behind; Pro gates advanced export / presets.
+  // Product policy: the free editor is fully unlocked. The only hard gate is
+  // successful download count (server-side). Editing features stay available.
+  if (
+    feature === "mask_refine" ||
+    feature === "advanced_image" ||
+    feature === "premium_presets" ||
+    feature === "advanced_typography" ||
+    feature === "premium_fonts" ||
+    feature === "pdf_export" ||
+    feature === "hd_export"
+  ) {
+    return true;
+  }
   return false;
 }
 

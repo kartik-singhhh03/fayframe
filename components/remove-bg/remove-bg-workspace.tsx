@@ -50,6 +50,12 @@ import {
   fileTypeCategory,
   imageSizeBucket,
 } from "@/lib/analytics/events";
+import {
+  formatFreeDownloadsLeft,
+  newExportIdempotencyKey,
+} from "@/lib/billing/download-quota";
+import { useDownloadQuota } from "@/hooks/useDownloadQuota";
+import DownloadUpsellModal from "@/components/studio/download-upsell-modal";
 
 type PreviewBg = "checker" | "white" | "black" | "custom";
 type MobileTab = "refine" | "background" | "adjust" | "export";
@@ -94,6 +100,18 @@ export default function RemoveBgWorkspace({
   const [quality, setQuality] = useState(0.92);
   const [exportProgress, setExportProgress] = useState("");
   const [exportBytes, setExportBytes] = useState<number | null>(null);
+  const [upsellOpen, setUpsellOpen] = useState(false);
+  const [upsellMode, setUpsellMode] = useState<"after_third" | "exhausted">(
+    "exhausted"
+  );
+  const [exportBusy, setExportBusy] = useState(false);
+  const {
+    quota: downloadQuota,
+    loading: downloadQuotaLoading,
+    error: downloadQuotaError,
+    consumeDownload,
+    refresh: refreshDownloadQuota,
+  } = useDownloadQuota();
   const abortRef = useRef<AbortController | null>(null);
   const opIdRef = useRef(0);
   const progressViewRef = useRef<ProgressView | null>(null);
@@ -328,7 +346,13 @@ export default function RemoveBgWorkspace({
   };
 
   const download = async () => {
-    if (!activeCutout) return;
+    if (!activeCutout || exportBusy) return;
+    if (!isPro && downloadQuota.ok && downloadQuota.exhausted) {
+      setUpsellMode("exhausted");
+      setUpsellOpen(true);
+      return;
+    }
+    setExportBusy(true);
     setExportProgress("Preparing…");
     setExportBytes(null);
     const exportFormat = format.includes("webp")
@@ -352,14 +376,49 @@ export default function RemoveBgWorkspace({
         jpegBackground: jpegBg,
         onProgress: setExportProgress,
       });
+
+      if (!isPro) {
+        setExportProgress("Confirming download allowance…");
+        const consumed = await consumeDownload(
+          "remove_background",
+          newExportIdempotencyKey()
+        );
+        if (!consumed.ok) {
+          if (consumed.code === "quota_exhausted" || consumed.status === 402) {
+            setUpsellMode("exhausted");
+            setUpsellOpen(true);
+            setExportProgress("");
+            return;
+          }
+          throw new Error(
+            consumed.message ||
+              "Could not verify download allowance. Try again in a moment."
+          );
+        }
+        setExportBytes(result.bytes);
+        const a = document.createElement("a");
+        a.href = result.dataUrl;
+        a.download = result.filename;
+        a.click();
+        setExportProgress("Downloaded");
+        track(AnalyticsEvents.export_completed, {
+          tool_name: "remove_background",
+          export_format: exportFormat,
+        });
+        if (consumed.quota?.exhausted) {
+          setUpsellMode("after_third");
+          setUpsellOpen(true);
+          void refreshDownloadQuota();
+        }
+        return;
+      }
+
       setExportBytes(result.bytes);
       const a = document.createElement("a");
       a.href = result.dataUrl;
       a.download = result.filename;
       a.click();
       setExportProgress("Downloaded");
-      // Single success event for funnels (download_completed remains in taxonomy
-      // for historical hits only — do not dual-fire).
       track(AnalyticsEvents.export_completed, {
         tool_name: "remove_background",
         export_format: exportFormat,
@@ -370,6 +429,8 @@ export default function RemoveBgWorkspace({
         export_format: exportFormat,
       });
       setExportProgress(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExportBusy(false);
     }
   };
 
@@ -468,8 +529,12 @@ export default function RemoveBgWorkspace({
           Approx. {formatBytes(exportBytes)}
         </p>
       )}
-      <Button className="min-h-12 w-full" onClick={download} disabled={!activeCutout}>
-        Download
+      <Button
+        className="min-h-12 w-full"
+        onClick={() => void download()}
+        disabled={!activeCutout || exportBusy}
+      >
+        {exportBusy ? "Exporting…" : "Download"}
       </Button>
     </div>
   );
@@ -478,8 +543,18 @@ export default function RemoveBgWorkspace({
     <div className="space-y-5">
       {!isPro && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-sage px-4 py-3">
-          <p className="text-sm text-forest">
-            Basic cutouts are free. Pro unlocks HD export and advanced tools.
+          <p
+            className="text-sm text-forest"
+            data-testid="free-quota-label-remove-bg"
+          >
+            {formatFreeDownloadsLeft(
+              { ...downloadQuota, isPro },
+              {
+                loading: downloadQuotaLoading,
+                error: downloadQuotaError,
+              }
+            )}
+            {" · Full editor access · Shared with Text Behind Image"}
           </p>
           <Button asChild variant="outline" className="min-h-11 rounded-full">
             <Link href="/pricing">Get Pro</Link>
@@ -1023,6 +1098,16 @@ export default function RemoveBgWorkspace({
         </div>,
           document.body
         )}
+
+      <DownloadUpsellModal
+        open={upsellOpen}
+        onOpenChange={setUpsellOpen}
+        mode={upsellMode}
+        onUpgrade={() => {
+          setUpsellOpen(false);
+          window.location.href = "/pricing";
+        }}
+      />
     </div>
   );
 }

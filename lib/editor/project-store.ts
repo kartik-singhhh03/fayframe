@@ -151,31 +151,43 @@ export async function saveActiveProject(scene: SceneState) {
     resolveBlob(scene.refinedCutoutUrl),
   ]);
 
+  const record = {
+    id: ACTIVE_ID,
+    updatedAt: Date.now(),
+    scene: {
+      ...scene,
+      // Do not persist ephemeral blob: URLs — restore from Blobs on load.
+      selectedImage: null,
+      removedBgImageUrl: null,
+      refinedCutoutUrl: null,
+    },
+    originalBlob: cappedBlob(originalBlob),
+    cutoutBlob: cappedBlob(cutoutBlob),
+    refinedBlob: cappedBlob(refinedBlob),
+    originalDataUrl: null as string | null,
+    cutoutDataUrl: null as string | null,
+    refinedDataUrl: null as string | null,
+  };
+
   try {
-    await db.put("projects", {
-      id: ACTIVE_ID,
-      updatedAt: Date.now(),
-      scene: {
-        ...scene,
-        // Do not persist ephemeral blob: URLs — restore from Blobs on load.
-        selectedImage: null,
-        removedBgImageUrl: null,
-        refinedCutoutUrl: null,
-      },
-      originalBlob: cappedBlob(originalBlob),
-      cutoutBlob: cappedBlob(cutoutBlob),
-      refinedBlob: cappedBlob(refinedBlob),
-      originalDataUrl: null,
-      cutoutDataUrl: null,
-      refinedDataUrl: null,
-    });
+    await db.put("projects", record);
   } catch (err) {
-    // Surface quota distinctly so UI can avoid alarming "Autosave failed"
-    // when the live session is still fine for export.
-    if (
+    const isQuota =
       err instanceof DOMException &&
-      (err.name === "QuotaExceededError" || err.name === "NS_ERROR_DOM_QUOTA_REACHED")
-    ) {
+      (err.name === "QuotaExceededError" ||
+        err.name === "NS_ERROR_DOM_QUOTA_REACHED");
+    if (isQuota) {
+      // Preserve scene metadata without image blobs so the project isn't lost.
+      try {
+        await db.put("projects", {
+          ...record,
+          originalBlob: null,
+          cutoutBlob: null,
+          refinedBlob: null,
+        });
+      } catch {
+        /* still surface quota */
+      }
       throw err;
     }
     throw err;

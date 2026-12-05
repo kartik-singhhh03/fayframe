@@ -25,22 +25,21 @@ const TABS: { id: InspectorTab; label: string }[] = [
 ];
 
 function PresetGrid({ isPro }: { isPro: boolean }) {
+  void isPro;
   const { state, applyTextBehindPreset } = useScene();
   return (
     <div className="grid grid-cols-2 gap-3">
       {TEXT_BEHIND_PRESETS.map((preset) => {
-        const locked = !preset.free && !isPro;
         const active = state.activePresetId === preset.id;
         return (
           <button
             key={preset.id}
             type="button"
-            disabled={locked}
             onClick={() =>
               applyTextBehindPreset(preset.id, presetToTextSets(preset))
             }
             className={cn(
-              "min-h-[5.5rem] rounded-xl border bg-surface p-3 text-left transition hover:border-sage disabled:cursor-not-allowed disabled:opacity-55",
+              "min-h-[5.5rem] rounded-xl border bg-surface p-3 text-left transition hover:border-sage",
               active
                 ? "border-forest bg-surface-sage ring-1 ring-forest/30"
                 : "border-border"
@@ -55,9 +54,7 @@ function PresetGrid({ isPro }: { isPro: boolean }) {
             <p className="text-sm font-medium leading-tight text-forest">
               {preset.name}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {preset.free ? "Free" : "Pro"}
-            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Style preset</p>
           </button>
         );
       })}
@@ -214,7 +211,7 @@ export function InspectorContent({
             </p>
           </div>
           <p>
-            Refine mask (Pro) lives in the action bar — brush erase/restore on
+            Refine mask lives in the action bar — brush erase/restore on
             the cutout before export.
           </p>
           <p>

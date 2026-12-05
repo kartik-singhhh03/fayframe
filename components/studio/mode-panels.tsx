@@ -74,7 +74,8 @@ export function TextBehindPanel({
         </p>
         <div className="grid grid-cols-2 gap-2">
           {TEXT_BEHIND_PRESETS.map((preset) => {
-            const locked = !preset.free && !isPro;
+            const locked = false;
+            void isPro;
             return (
               <button
                 key={preset.id}
@@ -97,9 +98,7 @@ export function TextBehindPanel({
                   }}
                 />
                 <p className="text-xs font-medium leading-tight">{preset.name}</p>
-                <p className="text-[10px] text-muted-foreground">
-                  {preset.free ? "Free" : "Pro"}
-                </p>
+                <p className="text-[10px] text-muted-foreground">Style preset</p>
               </button>
             );
           })}

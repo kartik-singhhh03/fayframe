@@ -19,16 +19,13 @@ import {
 import {
   CaretSortIcon,
   CheckIcon,
-  LockClosedIcon,
 } from "@radix-ui/react-icons";
 import { cn } from "@/lib/utils";
 import { FREE_FONTS, ALL_FONTS } from "@/constants/fonts";
-import { useSupabaseClient } from "@supabase/auth-helpers-react";
 import {
   beginFontSelection,
   ensureFontLoaded,
   quoteFontFamily,
-  requestProUpgrade,
 } from "@/lib/editor/font-loader";
 import { track } from "@/lib/analytics/track";
 import { AnalyticsEvents } from "@/lib/analytics/events";
@@ -44,42 +41,10 @@ const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({
   attribute,
   currentFont,
   handleAttributeChange,
-  userId,
 }) => {
-  const isLocalEditor =
-    process.env.NEXT_PUBLIC_LOCAL_EDITOR === "true" || userId === "local";
-  const [isPaidUser, setIsPaidUser] = useState(isLocalEditor);
   const [open, setOpen] = useState(false);
   const [loadingFont, setLoadingFont] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
-  const supabaseClient = useSupabaseClient();
-
-  useEffect(() => {
-    if (isLocalEditor) {
-      setIsPaidUser(true);
-      return;
-    }
-
-    const checkUserStatus = async () => {
-      try {
-        if (!userId || userId === "guest") {
-          setIsPaidUser(false);
-          return;
-        }
-        const { data: profile, error } = await supabaseClient
-          .from("profiles")
-          .select("paid")
-          .eq("id", userId)
-          .single();
-
-        if (error) throw error;
-        setIsPaidUser(profile?.paid || false);
-      } catch (error) {
-        console.error("Error checking user status:", error);
-      }
-    };
-    void checkUserStatus();
-  }, [userId, supabaseClient, isLocalEditor]);
 
   // Warm currently selected + free catalogue fonts for immediate preview.
   useEffect(() => {
@@ -91,7 +56,6 @@ const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({
     setLoadError("");
     const gen = beginFontSelection();
     setLoadingFont(font);
-    // Single history entry — preview refreshes after ensureFontLoaded via canvas-preview.
     handleAttributeChange(attribute, font);
     setOpen(false);
     track(AnalyticsEvents.font_selected, {
@@ -109,36 +73,15 @@ const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({
       );
       return;
     }
-    // Nudge preview remount without a second undo step.
     window.dispatchEvent(
       new CustomEvent("ff-font-ready", { detail: { family: font, gen } })
     );
   };
 
-  const onSelectFree = (font: string) => {
-    void applyFont(font);
-  };
-
-  const onSelectPremium = (font: string) => {
-    if (!isPaidUser) {
-      requestProUpgrade();
-      setOpen(false);
-      return;
-    }
-    void applyFont(font);
-  };
-
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <div className="my-8 flex flex-col items-start justify-start">
-        <Label>
-          Font Family{" "}
-          {!isPaidUser && (
-            <span className="ml-2 text-xs text-muted-foreground">
-              (6 free fonts available)
-            </span>
-          )}
-        </Label>
+        <Label>Font Family</Label>
         <PopoverTrigger asChild>
           <Button
             variant="outline"
@@ -175,66 +118,25 @@ const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({
           <CommandInput placeholder="Search font family..." className="h-9" />
           <CommandList>
             <CommandEmpty>No font family found.</CommandEmpty>
-            {!isPaidUser && (
-              <CommandGroup heading="Free Fonts">
-                {FREE_FONTS.map((font) => (
-                  <CommandItem
-                    value={font}
-                    key={font}
-                    onSelect={() => onSelectFree(font)}
-                    className="hover:cursor-pointer"
-                    style={{ fontFamily: `${quoteFontFamily(font)}, sans-serif` }}
-                    data-testid={`font-option-${font}`}
-                  >
-                    {font}
-                    <CheckIcon
-                      className={cn(
-                        "ml-auto h-4 w-4",
-                        font === currentFont ? "opacity-100" : "opacity-0"
-                      )}
-                    />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            <CommandGroup
-              heading={
-                isPaidUser
-                  ? "All Fonts"
-                  : "Premium Fonts (Upgrade to Access)"
-              }
-            >
-              {(isPaidUser
-                ? ALL_FONTS
-                : ALL_FONTS.filter((f) => !FREE_FONTS.includes(f))
-              ).map((font) => (
+            <CommandGroup heading="All Fonts">
+              {ALL_FONTS.map((font) => (
                 <CommandItem
                   value={font}
                   key={font}
-                  onSelect={() => onSelectPremium(font)}
-                  className={cn(
-                    "hover:cursor-pointer",
-                    !isPaidUser && "opacity-50"
-                  )}
+                  onSelect={() => void applyFont(font)}
+                  className="hover:cursor-pointer"
                   style={{
-                    fontFamily: isPaidUser
-                      ? `${quoteFontFamily(font)}, sans-serif`
-                      : undefined,
+                    fontFamily: `${quoteFontFamily(font)}, sans-serif`,
                   }}
                   data-testid={`font-option-${font}`}
                 >
                   {font}
-                  {!isPaidUser && (
-                    <LockClosedIcon className="ml-auto h-4 w-4" />
-                  )}
-                  {isPaidUser && (
-                    <CheckIcon
-                      className={cn(
-                        "ml-auto h-4 w-4",
-                        font === currentFont ? "opacity-100" : "opacity-0"
-                      )}
-                    />
-                  )}
+                  <CheckIcon
+                    className={cn(
+                      "ml-auto h-4 w-4",
+                      font === currentFont ? "opacity-100" : "opacity-0"
+                    )}
+                  />
                 </CommandItem>
               ))}
             </CommandGroup>
